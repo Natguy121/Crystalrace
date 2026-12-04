@@ -1,0 +1,29 @@
+// 17 rarity tiers. Colours, reveal lengths and the ore ranges they cover.
+// `fakeout` names the tier whose glow a Secret+ reveal pretends to be first.
+export const TIERS = [
+  { name: 'Common', from: 1, to: 4, color: '#9aa0a6', accent: '#d7d9db', seconds: 0.5 },
+  { name: 'Uncommon', from: 5, to: 8, color: '#43d36b', accent: '#b6ffc8', seconds: 0.8 },
+  { name: 'Rare', from: 9, to: 12, color: '#3b8cff', accent: '#a9d0ff', seconds: 1.5 },
+  { name: 'Epic', from: 13, to: 16, color: '#a64dff', accent: '#e0b8ff', seconds: 2 },
+  { name: 'Legendary', from: 17, to: 20, color: '#ffb81c', accent: '#fff1b0', seconds: 3 },
+  { name: 'Mythic', from: 21, to: 24, color: '#e0193a', accent: '#ff9aa9', seconds: 4 },
+  { name: 'Divine', from: 25, to: 28, color: '#fff2c4', accent: '#ffd86b', seconds: 5 },
+  { name: 'Secret', from: 29, to: 32, color: '#3a1458', accent: '#b26bff', seconds: 5, fakeout: 'Rare' },
+  { name: 'Impossible', from: 33, to: 36, color: '#ff2bd6', accent: '#ffa6f1', seconds: 6, fakeout: 'Epic' },
+  { name: 'Illuminati', from: 37, to: 40, color: '#8fd14f', accent: '#ffd75e', seconds: 7, fakeout: 'Uncommon' },
+  { name: 'Celestial', from: 41, to: 45, color: '#4fe3ff', accent: '#c9f7ff', seconds: 7, fakeout: 'Rare' },
+  { name: 'Cosmic', from: 46, to: 50, color: '#3b2bb8', accent: '#9c8cff', seconds: 8, fakeout: 'Epic' },
+  { name: 'Ancient', from: 51, to: 55, color: '#ffa23a', accent: '#ffe0a8', seconds: 8, fakeout: 'Legendary' },
+  { name: 'Forbidden', from: 56, to: 60, color: '#b3000f', accent: '#ff5a3a', seconds: 9, fakeout: 'Mythic' },
+  { name: 'Reality-Breaking', from: 61, to: 64, color: '#ffffff', accent: '#ff8af0', seconds: 10, prismatic: true, fakeout: 'Divine' },
+  { name: 'Developer', from: 65, to: 67, color: '#00ff66', accent: '#b8ffd1', seconds: 10, fakeout: 'Uncommon' },
+  { name: '???', from: 68, to: 70, color: '#ffffff', accent: '#ffffff', seconds: 15, shifting: true, fakeout: 'Common' },
+];
+
+export const TIER_INDEX = Object.fromEntries(TIERS.map((t, i) => [t.name, i]));
+export const tierOf = (name) => TIERS[TIER_INDEX[name]];
+export const tierIndexOfOre = (ore) => TIER_INDEX[ore.tier];
+// Tiers from Legendary up get a server banner and a Recent Finds entry.
+export const BANNER_FROM = TIER_INDEX.Legendary;
+// Tiers from Secret up start with a fake-out glow.
+export const FAKEOUT_FROM = TIER_INDEX.Secret;

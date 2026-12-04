@@ -1,0 +1,641 @@
+// Crystal Mine: entry point. Builds the renderer, the mine, the player and
+// every game system, then runs the main loop and the game flow:
+// mine a crystal → roll the dice → reveal the ore → keep or sell it.
+import * as THREE from 'three';
+import { buildCaveGeometry, makeRockMaterial, SPAWN, caveField, caveNormal, groundBelow } from './world/cave.js';
+import { CrystalField, setCrystalEnv, tickCrystalMaterials } from './world/crystals.js';
+import { buildProps, DustField, Drips, Pebbles } from './world/props.js';
+import { buildHub, STATIONS } from './world/hub.js';
+import { FPSController } from './player/fps.js';
+import { Viewmodel } from './player/viewmodel.js';
+import { PetFollower } from './player/pet.js';
+import { PostFX } from './gfx/post.js';
+import { Particles, Debris } from './gfx/particles.js';
+import { featherSprite } from './gfx/textures.js';
+import { QUALITY } from './gfx/quality.js';
+import { input } from './core/input.js';
+import { bus } from './core/events.js';
+import { state, loadGame, saveGame, startAutosave, markDirty, addCoins, spendCoins } from './core/save.js';
+import { formatBig } from './core/bignum.js';
+import { ORES } from './data/ores.js';
+import { TIERS, TIER_INDEX, BANNER_FROM } from './data/tiers.js';
+import { PICKAXES, pickaxeById } from './data/pickaxes.js';
+import { PETS, petById } from './data/pets.js';
+import { LEAGUES } from './data/leagues.js';
+import { rollOutcome, VARIANTS } from './game/drops.js';
+import { DiceRoller } from './game/dice.js';
+import { Mining, makeShardGeometry, makeShardMaterial } from './game/mining.js';
+import { RevealDirector } from './game/reveal.js';
+import { ForgeScene } from './game/forge.js';
+import { RaceMode } from './race/race.js';
+import { UI } from './ui/ui.js';
+import { audio } from './audio/audio.js';
+
+const fill = document.getElementById('load-fill');
+const note = document.getElementById('load-note');
+const progress = (p, text) => { fill.style.width = `${Math.round(p * 100)}%`; if (text) note.textContent = text; };
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const VARIANT_RANK = { normal: 0, shiny: 1, rainbow: 2 };
+const STATION_INFO = {
+  forge: { panel: 'pickaxes', title: 'Pickaxe Forge', label: 'Pickaxe Forge' },
+  pets: { panel: 'pets', title: 'Pet Shop', label: 'Pet Shop' },
+  book: { panel: 'book', title: 'Collection Book', label: 'Collection Book' },
+  gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
+};
+const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+
+async function boot() {
+  const hadSave = loadGame();
+  let q = QUALITY[state.settings.quality] || QUALITY.high;
+  const canvas = document.getElementById('game');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.3;
+  renderer.shadowMap.enabled = q.shadows;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  input.init(canvas);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x020203);
+  scene.fog = new THREE.FogExp2(0x030304, 0.028);
+  const camera = new THREE.PerspectiveCamera(state.settings.fov, window.innerWidth / window.innerHeight, 0.03, 300);
+  const overlay = new THREE.Scene();
+
+  progress(0.02, 'Carving tunnels');
+  const geo = await buildCaveGeometry(0.6, (p) => progress(0.05 + p * 0.6));
+  const rockMat = makeRockMaterial();
+  const cave = new THREE.Mesh(geo, rockMat);
+  cave.receiveShadow = true;
+  cave.castShadow = true;
+  scene.add(cave);
+
+  progress(0.68, 'Hanging lanterns');
+  const props = buildProps(scene, q);
+  const hub = buildHub(scene, props);
+  const hemi = new THREE.HemisphereLight(0x50607e, 0x1c140e, 0.7);
+  scene.add(hemi);
+
+  progress(0.75, 'Growing crystals');
+  const avoid = Object.values(STATIONS).map((s) => ({ x: s.x, z: s.z, r: 5 }));
+  const crystals = new CrystalField(scene, { avoid });
+  crystals.initLights(q.crystalLights);
+  crystals.populate();
+
+  // Environment map from the hub for reflections and crystal refraction.
+  progress(0.82, 'Lighting the cavern');
+  const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT);
+  cubeCam.position.set(0, 3, -2);
+  scene.add(cubeCam);
+  cubeCam.update(renderer, scene);
+  setCrystalEnv(cubeRT.texture);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromCubemap(cubeRT.texture).texture;
+  scene.environmentIntensity = 0.6;
+  overlay.environment = scene.environment;
+
+  const player = new FPSController(camera);
+  player.colliders.push(...props.colliders, ...hub.colliders);
+  player.place(SPAWN, 0);
+  player.sensitivity = state.settings.sensitivity;
+  player.onStep = (pos, k) => audio.footstep(pos, k);
+
+  const headlamp = new THREE.SpotLight(0xffe2b8, 18, 26, 0.62, 0.7, 1.6);
+  headlamp.castShadow = q.shadows;
+  headlamp.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+  headlamp.shadow.bias = -0.0015;
+  headlamp.shadow.normalBias = 0.03;
+  headlamp.shadow.camera.near = 0.2;
+  headlamp.shadow.camera.far = 26;
+  scene.add(headlamp, headlamp.target);
+
+  const viewmodel = new Viewmodel(camera, overlay);
+  viewmodel.setPickaxe(state.pickaxe, { transmission: q.transmission });
+
+  // Particles and debris.
+  const sparks = new Particles({ max: 5000, additive: true });
+  const smoke = new Particles({ max: 2500, additive: false });
+  const feathers = new Particles({ max: 400, additive: true, texture: featherSprite() });
+  for (const p of [sparks, smoke, feathers]) { p.budget = q.particles; scene.add(p.points); }
+  const rockDebris = new Debris(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x5c544e, roughness: 0.9, flatShading: true }), 300, caveField, caveNormal);
+  scene.add(rockDebris.mesh);
+  const shardDebris = new Debris(makeShardGeometry(), makeShardMaterial(), 400, caveField, caveNormal);
+  shardDebris.onImpact = (p, v) => { if (v > 2) audio.clack(p, Math.min(1, v / 8) * 0.5); };
+  scene.add(shardDebris.mesh);
+  rockDebris.onImpact = (p, v) => audio.pebble(p, Math.min(1, v / 6));
+  const dust = new DustField(q.dust);
+  scene.add(dust.points);
+  const drips = new Drips(scene, props.puddles, sparks, (p) => audio.drip(p));
+  const pebbles = new Pebbles(rockDebris, smoke, (p) => audio.pebble(p, 0.6));
+
+  const post = new PostFX(renderer, scene, camera, overlay);
+  post.applyQuality(q);
+
+  const ui = new UI(document.getElementById('ui'));
+  const dice = new DiceRoller(scene, sparks);
+  const pet = new PetFollower(scene, smoke, sparks);
+  if (state.pet) pet.set(state.pet, player.pos, player.yaw);
+
+  // Everything that belongs to the mine, so reveals can hide it.
+  const fxObjects = new Set([sparks.points, smoke.points, feathers.points, dice.group]);
+  const worldObjects = scene.children.filter((o) => !fxObjects.has(o) && o !== headlamp && o !== headlamp.target);
+  let worldVisible = true;
+  const setWorldVisible = (v) => {
+    worldVisible = v;
+    for (const o of worldObjects) o.visible = v;
+    crystals.crystals.forEach((c) => { c.group.visible = v; });
+    dust.points.visible = v;
+    pet.setVisible(v);
+    dice.group.visible = v;
+    scene.fog.density = v ? 0.028 : 0;
+    headlamp.visible = v;
+  };
+  const setPropsVisible = (v) => {
+    for (const o of worldObjects) if (o !== cave && !o.isLight) o.visible = v;
+    crystals.crystals.forEach((c) => { c.group.visible = v; });
+    pet.setVisible(v);
+  };
+  let lanternDim = 1;
+  const setLanternDim = (k) => {
+    lanternDim = k;
+    for (const l of props.lanterns) l.dim = k;
+    hub.anchors.dim = k;
+    hemi.intensity = 0.7 * k;
+  };
+  const settings = () => state.settings;
+
+  const reveal = new RevealDirector({ scene, camera, post, sparks, smoke, feathers, debris: rockDebris, rockMat, ui, settings, quality: q, setWorldVisible, setLanternDim, setPropsVisible });
+  const forge = new ForgeScene({ scene, camera, anchors: hub.anchors, sparks, smoke, quality: q, settings, post });
+
+  // ------------------------------------------------------------ flow
+  let mode = 'start'; // start | play | roll | reveal | forge | race
+  let pitchReturn = null;
+  let forcedNext = null;
+  const mining = new Mining({
+    camera, crystals, viewmodel, player, sparks, smoke, rockDebris, shardDebris, ui, scene,
+    onShatter: (c, center) => findOre(center),
+  });
+
+  const race = new RaceMode({ renderer, scene, camera, post, ui, sparks, smoke, quality: q, settings, player, pet, setWorldVisible, petId: () => state.pet });
+
+  function setPlayable(on) {
+    player.active = on;
+    mining.enabled = on && mode === 'play' && !ui.isOpen;
+    input.enabled = on && !ui.isOpen;
+  }
+
+  async function findOre(origin, forced = null) {
+    if (mode !== 'play') return;
+    mode = 'roll';
+    setPlayable(false);
+    ui.setPrompt(null);
+    const pick = pickaxeById(state.pickaxe);
+    const petData = state.pet ? petById(state.pet) : null;
+    const petMult = petData ? petData.luck : 1;
+    const outcome = forced || forcedNext || rollOutcome({ diceCount: pick.dice, power: pick.power, petMult });
+    forcedNext = null;
+    // Throw the dice onto the floor just ahead.
+    const eye = camera.position.clone();
+    const fwd = V(0, 0, -1).applyQuaternion(camera.quaternion);
+    fwd.y = 0; fwd.normalize();
+    const side = V().crossVectors(fwd, V(0, 1, 0));
+    let dist = 1.25;
+    let target = eye.clone().addScaledVector(fwd, dist);
+    while (dist > 0.5 && caveField(target.x, target.y - 0.8, target.z) < 0.4) { dist -= 0.1; target = eye.clone().addScaledVector(fwd, dist); }
+    let floorY = -Infinity;
+    for (const [dx, dz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) {
+      const g = groundBelow(target.x + dx, eye.y, target.z + dz, 4);
+      if (Number.isFinite(g)) floorY = Math.max(floorY, g);
+    }
+    if (!Number.isFinite(floorY)) floorY = player.pos.y;
+    target.y = floorY;
+    const origin2 = eye.clone().addScaledVector(fwd, 0.35).addScaledVector(side, 0.18).add(V(0, -0.2, 0));
+    const savedPitch = player.pitch;
+    const lookPitch = Math.atan2(target.y + 0.1 - eye.y, dist);
+    pitchReturn = null;
+    rollLook = { pitch: Math.max(lookPitch, -1.0) };
+    ui.rollStart();
+    audio.whoosh(0.2);
+    await dice.roll({
+      values: outcome.dice, origin: origin2, target, floorY,
+      fast: state.settings.fastRoll, pickPower: pick.power, petMult,
+      onEvent: (type, d) => ui.rollEvent(type, d),
+    });
+    rollLook = null;
+    ui.rollEnd();
+    // Reveal.
+    mode = 'reveal';
+    viewmodel.visible = false;
+    ui.setHudVisible(false);
+    const firstTier = !state.tiersSeen[outcome.ore.tier];
+    const tierIdx = TIER_INDEX[outcome.ore.tier];
+    if (tierIdx >= TIER_INDEX.Rare) pet.react(tierIdx >= TIER_INDEX.Legendary ? 2 : 1);
+    await reveal.play({ ore: outcome.ore, variant: outcome.variant, luck: outcome.luck, value: outcome.value, origin: origin.clone(), firstTier, skippable: !firstTier || outcome.forced });
+    dice.clear();
+    grant(outcome);
+    viewmodel.visible = true;
+    ui.setHudVisible(true);
+    mode = 'play';
+    pitchReturn = savedPitch;
+    setPlayable(true);
+  }
+  let rollLook = null;
+
+  function grant({ ore, variant, value, luck }) {
+    const tierIdx = TIER_INDEX[ore.tier];
+    state.totalMined++;
+    const d = state.discovered[ore.id] || (state.discovered[ore.id] = { count: 0, firstAt: Date.now(), bestVariant: 'normal' });
+    const isNew = d.count === 0;
+    d.count++;
+    if (VARIANT_RANK[variant.id] > VARIANT_RANK[d.bestVariant || 'normal']) d.bestVariant = variant.id;
+    state.tiersSeen[ore.tier] = true;
+    const bestValue = state.bestFind ? ORES[state.bestFind.oreId - 1].sell * VARIANTS[state.bestFind.variant].mult : -1;
+    if (value > bestValue) state.bestFind = { oreId: ore.id, variant: variant.id };
+    if (tierIdx >= BANNER_FROM || variant.id === 'rainbow') {
+      state.recentFinds.unshift({ oreId: ore.id, variant: variant.id, luck, at: Date.now() });
+      state.recentFinds.length = Math.min(state.recentFinds.length, 20);
+      ui.banner(ore, variant.id, luck);
+      ui.renderFinds();
+    }
+    const auto = state.settings.autoSellBelow;
+    if (variant.id === 'normal' && auto >= 0 && tierIdx < auto) {
+      addCoins(value);
+      ui.toast(`Auto-sold <b>${ore.name}</b> for <b class="gold">${formatBig(value)}</b>`);
+      audio.coins(3);
+    } else {
+      const key = `${ore.id}:${variant.id}`;
+      state.inventory[key] = (state.inventory[key] || 0) + 1;
+      ui.toast(`${isNew ? 'New! ' : ''}<b>${variant.id !== 'normal' ? variant.name + ' ' : ''}${ore.name}</b> added to your bag`);
+    }
+    markDirty();
+    if (tierIdx >= TIER_INDEX.Epic || variant.id !== 'normal') saveGame();
+    ui.updateHUD();
+  }
+
+  function sell(key, n) {
+    const have = state.inventory[key] || 0;
+    const k = Math.min(have, n);
+    if (k <= 0) return;
+    const [id, variant] = key.split(':');
+    const each = ORES[+id - 1].sell * VARIANTS[variant].mult;
+    state.inventory[key] = have - k;
+    if (state.inventory[key] <= 0) delete state.inventory[key];
+    addCoins(each * k);
+    audio.coins(Math.min(12, 3 + k));
+    ui.refreshPanel();
+  }
+
+  // ------------------------------------------------------------- events
+  bus.on('coins', () => { ui.bumpCoins(); if (ui.isOpen) ui.refreshPanel(); });
+  bus.on('sell', ({ key, n }) => sell(key, n));
+  bus.on('sell:all', () => {
+    let total = 0;
+    for (const [key, n] of Object.entries(state.inventory)) {
+      const [id, variant] = key.split(':');
+      if (variant !== 'normal' || n <= 0) continue;
+      total += ORES[+id - 1].sell * n;
+      delete state.inventory[key];
+    }
+    if (total > 0) { addCoins(total); audio.coins(12); ui.toast(`Sold everything for <b class="gold">${formatBig(total)}</b>`); }
+    ui.refreshPanel();
+  });
+  bus.on('autosell:changed', () => {
+    // Apply the new rule to what is already in the bag.
+    const auto = state.settings.autoSellBelow;
+    if (auto < 0) return;
+    let total = 0;
+    for (const [key, n] of Object.entries(state.inventory)) {
+      const [id, variant] = key.split(':');
+      const ore = ORES[+id - 1];
+      if (variant !== 'normal' || TIER_INDEX[ore.tier] >= auto) continue;
+      total += ore.sell * n;
+      delete state.inventory[key];
+    }
+    if (total > 0) { addCoins(total); audio.coins(8); ui.toast(`Auto-sold bag items for <b class="gold">${formatBig(total)}</b>`); ui.refreshPanel(); }
+  });
+  bus.on('buy:pickaxe', async (id) => {
+    const p = pickaxeById(id);
+    if (state.ownedPickaxes.includes(id) || !spendCoins(p.price)) { audio.ui('deny'); return; }
+    audio.ui('buy');
+    state.ownedPickaxes.push(id);
+    markDirty();
+    ui.closePanel(true);
+    await forgeCutscene(id);
+  });
+  bus.on('equip:pickaxe', (id) => {
+    if (!state.ownedPickaxes.includes(id)) return;
+    state.pickaxe = id;
+    markDirty();
+    viewmodel.setPickaxe(id, { transmission: q.transmission });
+    audio.ui('click');
+    ui.updateHUD();
+    ui.refreshPanel();
+  });
+  bus.on('buy:pet', (id) => {
+    const p = petById(id);
+    if (state.ownedPets.includes(id) || !spendCoins(p.price)) { audio.ui('deny'); return; }
+    audio.ui('buy');
+    state.ownedPets.push(id);
+    equipPet(id, true);
+    ui.toast(`<b>${p.name}</b> joined you. Luck ×${formatBig(p.luck)}`);
+  });
+  bus.on('equip:pet', (id) => equipPet(id, false));
+  bus.on('race:enter', async (id) => {
+    const league = LEAGUES.find((l) => l.id === id);
+    if (!league || !state.pet) return;
+    if (!spendCoins(league.entry)) { audio.ui('deny'); return; }
+    ui.closePanel(true);
+    await startRace(league);
+  });
+  bus.on('race:leave', () => { ui.closePanel(true); afterPanelClosed(); });
+  bus.on('settings', (k) => applySetting(k));
+  bus.on('dev:coins', (v) => { addCoins(v); ui.toast(`+${formatBig(v)} coins`); });
+  bus.on('dev:unlock', () => {
+    state.ownedPickaxes = PICKAXES.map((p) => p.id);
+    state.ownedPets = PETS.map((p) => p.id);
+    markDirty();
+    ui.toast('Unlocked every pickaxe and pet');
+    ui.refreshPanel();
+  });
+  bus.on('dev:force', ({ tier, variant }) => {
+    const t = TIERS[tier];
+    const pool = ORES.filter((o) => o.tier === t.name);
+    const ore = pool[Math.floor(Math.random() * pool.length)];
+    const pick = pickaxeById(state.pickaxe);
+    const petData = state.pet ? petById(state.pet) : null;
+    const dv = Array.from({ length: pick.dice }, () => 1 + Math.floor(Math.random() * 6));
+    const luck = dv.reduce((a, b) => a * b, 1) * pick.power * (petData ? petData.luck : 1);
+    const v = VARIANTS[variant] || VARIANTS.normal;
+    ui.closePanel(true);
+    afterPanelClosed();
+    const o = { dice: dv, luck, ore, variant: v, value: ore.sell * v.mult, perfect: false, forced: true };
+    // Reveal from a point just ahead, as if a crystal had shattered there.
+    const ahead = camera.position.clone().add(V(0, -0.2, -1.6).applyQuaternion(camera.quaternion));
+    setTimeout(() => findOre(ahead, o), 60);
+  });
+  bus.on('state:reset', () => {
+    viewmodel.setPickaxe(state.pickaxe, { transmission: q.transmission });
+    pet.set(null);
+    ui.updateHUD();
+  });
+  bus.on('panel:closed', () => afterPanelClosed());
+  bus.on('lock', (locked) => {
+    if (!locked && mode === 'play' && !ui.isOpen && !input.fallback) openPanel('settings');
+  });
+  bus.on('lockfail', () => ui.toast('Pointer lock is unavailable here: drag with the mouse to look around, or use the arrow keys.'));
+  bus.on('click', (button) => {
+    if (button !== 0) return;
+    if (mode === 'roll') dice.skip();
+    else if (mode === 'reveal') reveal.click();
+    else if (mode === 'forge') forge.click();
+    else if (mode === 'race') race.click();
+    if (!input.locked && !ui.isOpen && mode !== 'start' && mode !== 'race') input.lock();
+  });
+  bus.on('key', (code) => {
+    if (mode === 'start') return;
+    if (code === 'Escape') {
+      if (ui.isOpen) ui.closePanel();
+      else if (mode === 'play' && input.fallback) openPanel('settings');
+      return;
+    }
+    if (code === 'F2') { toggle('dev'); return; }
+    if (mode === 'race') { race.key(code); return; }
+    if (mode !== 'play') return;
+    if (code === 'KeyI' || code === 'Tab') toggle('inventory');
+    else if (code === 'KeyB') toggle('book');
+    else if (code === 'KeyE' && !ui.isOpen) {
+      const s = nearStation();
+      if (s) openPanel(STATION_INFO[s].panel);
+    }
+  });
+
+  function toggle(name) {
+    if (ui.isOpen && ui.panelName === name) ui.closePanel();
+    else if (mode === 'play' || (name === 'dev' && !ui.isOpen && mode === 'play')) openPanel(name);
+  }
+
+  function openPanel(name) {
+    if (mode !== 'play') return;
+    ui.openPanel(name, { title: PANEL_TITLES[name] });
+    input.unlock();
+    input.mouseDown = false;
+    setPlayable(true);
+    ui.setPrompt(null);
+  }
+
+  function afterPanelClosed() {
+    setPlayable(mode === 'play');
+    if (mode === 'play') input.lock();
+  }
+
+  function equipPet(id, fresh) {
+    if (id && !state.ownedPets.includes(id)) return;
+    state.pet = id;
+    markDirty();
+    if (id) {
+      // A new pet bounds out of the pen; an equipped one appears beside you.
+      const from = fresh ? hub.anchors.petPen.clone() : player.pos.clone();
+      pet.set(id, from, player.yaw);
+      if (fresh) { pet.pos.copy(from); pet.react(2); }
+      smoke.burst(pet.pos.clone().add(V(0, 0.2, 0)), 14, { speed: 1, size: 0.3, life: 0.9, grow: 2, drag: 2, color: [0.5, 0.45, 0.4], alpha: 0.35 });
+    } else pet.set(null);
+    audio.ui('click');
+    ui.updateHUD();
+    ui.refreshPanel();
+  }
+
+  async function forgeCutscene(id) {
+    mode = 'forge';
+    setPlayable(false);
+    viewmodel.visible = false;
+    ui.setHudVisible(false);
+    ui.letterbox(true);
+    ui.skipNote('Click to skip');
+    post.setDOF(1, 2.6);
+    await forge.play(id);
+    post.setDOF(0);
+    ui.letterbox(false);
+    ui.skipNote(null);
+    state.pickaxe = id;
+    markDirty();
+    saveGame();
+    viewmodel.setPickaxe(id, { transmission: q.transmission });
+    viewmodel.visible = true;
+    ui.setHudVisible(true);
+    ui.updateHUD();
+    ui.toast(`Forged the <b>${pickaxeById(id).name}</b>`);
+    audio.chime(7, 0.3);
+    mode = 'play';
+    setPlayable(true);
+    input.lock();
+  }
+
+  async function startRace(league) {
+    mode = 'race';
+    setPlayable(false);
+    viewmodel.visible = false;
+    ui.setHudVisible(false);
+    input.enabled = true;
+    const result = await race.start(league);
+    // Back in the mine.
+    setWorldVisible(true);
+    viewmodel.visible = true;
+    ui.setHudVisible(true);
+    mode = 'play';
+    player.applyToCamera();
+    audio.setMusic('mine');
+    if (result) {
+      if (result.prize > 0) addCoins(result.prize);
+      if (result.place === 1) state.racesWon++;
+      markDirty();
+      saveGame();
+      ui.openPanel('results', { title: `${league.name}: you finished ${['1st', '2nd', '3rd', '4th', '5th', '6th'][result.place - 1]}`, results: { order: result.order, league } });
+      input.unlock();
+      setPlayable(true);
+    } else {
+      setPlayable(true);
+    }
+  }
+
+  function nearStation() {
+    let best = null, bd = 3.4;
+    for (const [k, s] of Object.entries(STATIONS)) {
+      const d = Math.hypot(player.pos.x - s.x, player.pos.z - s.z);
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  }
+
+  function applySetting(k) {
+    const s = state.settings;
+    if (k === 'sensitivity') player.sensitivity = s.sensitivity;
+    if (k === 'fov') { camera.fov = s.fov; camera.updateProjectionMatrix(); }
+    if (k === 'volume') audio.setVolume(s.volume);
+    if (k === 'music') audio.setMusicVolume(s.music);
+    if (k === 'quality') {
+      q = QUALITY[s.quality] || QUALITY.high;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
+      post.applyQuality(q);
+      for (const p of [sparks, smoke, feathers]) p.budget = q.particles;
+      resize();
+      ui.toast(`Graphics set to ${q.label}. Light counts and shadows update after a reload.`);
+    }
+  }
+
+  const resize = () => {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    post.setSize(w, h);
+    for (const p of [sparks, smoke, feathers]) p.setViewportHeight(h * renderer.getPixelRatio());
+    dust.mat.uniforms.uScale.value = h * 0.5 * renderer.getPixelRatio();
+    race.resize?.(w, h);
+  };
+  window.addEventListener('resize', resize);
+  resize();
+
+  progress(1, 'Ready');
+  document.getElementById('loading').classList.add('done');
+  startAutosave();
+  player.active = false;
+  input.enabled = false;
+  ui.setHudVisible(false);
+  ui.showStart(() => {
+    audio.init();
+    audio.setVolume(state.settings.volume);
+    audio.setMusicVolume(state.settings.music);
+    audio.startAmbience();
+    audio.setMusic('mine');
+    mode = 'play';
+    ui.setHudVisible(true);
+    setPlayable(true);
+    input.lock();
+    if (!hadSave) setTimeout(() => ui.toast('Aim at a glowing crystal and hold the left mouse button to mine it.'), 800);
+  }, !hadSave);
+
+  // ---------------------------------------------------------- main loop
+  const clock = new THREE.Timer();
+  clock.connect(document);
+  let time = 0;
+  const tmp = new THREE.Vector3();
+  let fpsAcc = 0, fpsFrames = 0, slowSeconds = 0, warned = false;
+  window.__game = { scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, race, pet, ui, state, findOre, get mode() { return mode; } };
+
+  renderer.setAnimationLoop(() => {
+    clock.update();
+    const rawDt = Math.min(window.__dtCap || 0.05, clock.getDelta());
+    const ts = mode === 'reveal' ? reveal.timeScale : 1;
+    const dt = rawDt * ts;
+    time += rawDt;
+
+    if (mode === 'race') {
+      race.update(rawDt, time);
+      sparks.update(rawDt); smoke.update(rawDt);
+      ui.tick(rawDt);
+      audio.updateListener(camera);
+      return; // the race renders itself
+    }
+
+    // Player and camera.
+    if (mode === 'roll' && rollLook) player.pitch += (rollLook.pitch - player.pitch) * Math.min(1, rawDt * 5);
+    if (mode === 'play' && pitchReturn !== null) {
+      player.pitch += (pitchReturn - player.pitch) * Math.min(1, rawDt * 4);
+      if (Math.abs(pitchReturn - player.pitch) < 0.01 || input.dx || input.dy) pitchReturn = null;
+    }
+    if (mode === 'play' || mode === 'roll' || mode === 'start') {
+      player.update(rawDt, state.settings.reduceFlashing);
+      player.applyToCamera();
+    }
+    camera.updateMatrixWorld();
+    headlamp.position.copy(camera.position).add(tmp.set(0.25, -0.15, 0).applyQuaternion(camera.quaternion));
+    headlamp.target.position.copy(camera.position).add(tmp.set(0, 0, -6).applyQuaternion(camera.quaternion));
+    headlamp.intensity = 18 * (0.12 + 0.88 * lanternDim);
+
+    // Interaction prompt.
+    if (mode === 'play' && !ui.isOpen) {
+      const s = nearStation();
+      ui.setPrompt(s ? `<kbd>E</kbd> ${STATION_INFO[s].label}` : null);
+    }
+
+    // World.
+    for (const l of props.lanterns) l.update(time);
+    for (const a of hub.animated) a(time);
+    crystals.update(dt, player.pos, (c) => { audio.chime(-12 + Math.random() * 6, 0.08); smoke.burst(c.center, 6, { speed: 0.4, size: 0.25, life: 1, grow: 1.5, color: [0.5, 0.48, 0.46], alpha: 0.25 }); });
+    tickCrystalMaterials(time);
+    rockMat.userData.uniforms.uTime.value = time;
+    mining.update(rawDt);
+    sparks.update(dt); smoke.update(dt); feathers.update(dt); rockDebris.update(dt); shardDebris.update(dt);
+    if (worldVisible) dust.update(time, camera.position);
+    drips.update(dt, player.pos);
+    pebbles.update(dt, player.pos);
+    pet.update(dt, player);
+    dice.update(rawDt, camera);
+    if (mode === 'reveal') reveal.update(rawDt);
+    if (mode === 'forge') forge.update(rawDt);
+    viewmodel.update(rawDt, time, { speed: player.speedFactor, mining: mining.mining, bob: player.bob, glowColor: mining.target ? mining.target.crystal.color : null, glow: mining.target ? 0.6 + mining.target.crystal.crackShown * 2 : 0 });
+    audio.updateListener(camera);
+    ui.tick(rawDt);
+    post.render(rawDt, time);
+
+    // Gentle performance watchdog: suggest a lower preset if frames stay slow.
+    fpsAcc += rawDt; fpsFrames++;
+    if (fpsAcc >= 1) {
+      const fps = fpsFrames / fpsAcc;
+      window.__fps = fps;
+      slowSeconds = fps < 28 && mode === 'play' ? slowSeconds + 1 : 0;
+      if (slowSeconds >= 6 && !warned && state.settings.quality !== 'low') {
+        warned = true;
+        ui.toast('Running slowly? Lower the graphics preset in the menu (Esc).');
+      }
+      fpsAcc = 0; fpsFrames = 0;
+    }
+  });
+}
+
+boot().catch((e) => {
+  console.error(e);
+  note.textContent = 'Something went wrong while loading: ' + e.message;
+});

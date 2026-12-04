@@ -1,0 +1,585 @@
+// HTML interface: HUD, prompts, the dice equation, reveal card, banners,
+// recent finds, and the panels (inventory, collection book, shops, race
+// leagues, settings, developer tools).
+import * as THREE from 'three';
+import { state, resetGame, markDirty } from '../core/save.js';
+import { bus } from '../core/events.js';
+import { formatBig, formatMult, parseBig } from '../core/bignum.js';
+import { ORES, oreById } from '../data/ores.js';
+import { TIERS, TIER_INDEX, tierOf } from '../data/tiers.js';
+import { PICKAXES, pickaxeById } from '../data/pickaxes.js';
+import { PETS, petById } from '../data/pets.js';
+import { LEAGUES } from '../data/leagues.js';
+import { QUALITY, QUALITY_ORDER } from '../gfx/quality.js';
+import { audio } from '../audio/audio.js';
+import { Preview } from './preview.js';
+import { buildOreModel } from '../models/ores.js';
+import { buildPickaxe } from '../models/pickaxes.js';
+import { buildPet } from '../models/pets.js';
+import { simulateRolls } from '../game/drops.js';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+
+// A plain black material for undiscovered silhouettes in the book.
+class THREE_BLACK extends THREE.MeshBasicMaterial { constructor() { super({ color: 0x0b0b0e }); } }
+
+export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet;
+
+export class UI {
+  constructor(root) {
+    this.root = root;
+    this.displayCoins = state.coins;
+    this.panel = null;
+    this.preview = null;
+    this.thumbs = {};
+    root.innerHTML = `
+      <div class="hud" id="hud">
+        <div class="hud-coins"><div class="coin-icon"></div><div class="val" id="coins">0</div></div>
+        <div class="hud-rows">
+          <div class="hud-row"><span>Pickaxe</span><b id="h-pick"></b></div>
+          <div class="hud-row"><span>Pet</span><b id="h-pet"></b></div>
+          <div class="hud-row"><span>Average luck</span><b id="h-luck"></b></div>
+          <div class="hud-row"><span>Best find</span><b id="h-best"></b></div>
+        </div>
+      </div>
+      <div class="crosshair" id="cross"><div class="ring"></div></div>
+      <div class="hit-pips" id="pips"></div>
+      <div class="prompt" id="prompt"></div>
+      <div class="hint" id="hint">Hold <kbd>LMB</kbd> mine · <kbd>E</kbd> interact · <kbd>I</kbd> inventory · <kbd>B</kbd> book · <kbd>Esc</kbd> menu</div>
+      <div class="finds" id="finds"></div>
+      <div class="toast-wrap" id="toasts"></div>
+      <div id="banner-slot"></div>
+      <div id="roll-slot"></div>
+      <div id="card-slot"></div>
+      <div id="race-slot"></div>
+      <div id="fx-slot"></div>
+      <div id="panel-slot"></div>`;
+    this.$ = (id) => root.querySelector('#' + id);
+    this.coinsEl = this.$('coins');
+    this.renderFinds();
+    this.updateHUD();
+    bus.on('coins', () => {});
+    bus.on('state:reset', () => { this.displayCoins = 0; this.thumbs = {}; this.updateHUD(); this.renderFinds(); });
+  }
+
+  // ------------------------------------------------------------ HUD
+  updateHUD() {
+    const pick = pickaxeById(state.pickaxe);
+    const pet = state.pet ? petById(state.pet) : null;
+    this.$('h-pick').textContent = `${pick.name} · ${pick.dice}d6 ${formatMult(pick.power)}`;
+    this.$('h-pet').textContent = pet ? `${pet.name} ${formatMult(pet.luck)}` : 'None';
+    this.$('h-luck').textContent = formatMult(avgLuck(pick.dice, pick.power, pet ? pet.luck : 1));
+    if (state.bestFind) {
+      const o = oreById(state.bestFind.oreId);
+      const t = tierOf(o.tier);
+      const v = state.bestFind.variant !== 'normal' ? state.bestFind.variant[0].toUpperCase() + state.bestFind.variant.slice(1) + ' ' : '';
+      this.$('h-best').innerHTML = `<span style="color:${t.color === '#3a1458' ? t.accent : t.color}">${esc(v + o.name)}</span>`;
+    } else this.$('h-best').textContent = '—';
+  }
+
+  tick(dt) {
+    const target = state.coins;
+    if (Math.abs(this.displayCoins - target) > Math.max(0.5, target * 1e-4)) {
+      const a = Math.log10(this.displayCoins + 1), b = Math.log10(target + 1);
+      const k = Math.min(1, dt * 5);
+      this.displayCoins = Math.pow(10, a + (b - a) * k) - 1;
+      if (Math.abs(b - a) < 0.0005) this.displayCoins = target;
+    } else this.displayCoins = target;
+    this.coinsEl.textContent = formatBig(Math.round(this.displayCoins));
+    if (this.preview && this.preview.running) this.preview.update(dt);
+  }
+
+  bumpCoins() {
+    this.coinsEl.classList.remove('bump');
+    void this.coinsEl.offsetWidth;
+    this.coinsEl.classList.add('bump');
+  }
+
+  setHudVisible(v) {
+    for (const id of ['hud', 'cross', 'pips', 'hint', 'finds']) this.$(id).style.display = v ? '' : 'none';
+    if (!v) this.setPrompt(null);
+  }
+
+  setPrompt(text) {
+    const p = this.$('prompt');
+    if (text) { p.innerHTML = text; p.classList.add('show'); } else p.classList.remove('show');
+  }
+
+  setCrosshair(target, hits = 0, maxHits = 4) {
+    this.$('cross').classList.toggle('target', !!target);
+    const pips = this.$('pips');
+    if (!target) { pips.innerHTML = ''; return; }
+    pips.innerHTML = Array.from({ length: maxHits }, (_, i) => `<i class="${i < hits ? 'on' : ''}"></i>`).join('');
+  }
+
+  toast(msg) {
+    const t = h(`<div class="toast">${msg}</div>`);
+    this.$('toasts').appendChild(t);
+    setTimeout(() => t.remove(), 2700);
+  }
+
+  banner(ore, variant, luck) {
+    const t = tierOf(ore.tier);
+    const c = t.color === '#3a1458' ? t.accent : t.color;
+    const v = variant !== 'normal' ? variant[0].toUpperCase() + variant.slice(1) + ' ' : '';
+    const b = h(`<div class="banner" style="--c:${c}"><span class="srv">[SERVER]</span> You found <b>${esc(v + ore.name)}</b> · ${esc(ore.tier)} · 1 in ${formatBig(ore.rarity)} · luck ${formatMult(luck)}</div>`);
+    const slot = this.$('banner-slot');
+    slot.innerHTML = '';
+    slot.appendChild(b);
+    setTimeout(() => b.remove(), 6100);
+  }
+
+  renderFinds() {
+    const el = this.$('finds');
+    if (!state.recentFinds.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<h4>Recent finds</h4>' + state.recentFinds.slice(0, 5).map((f) => {
+      const o = oreById(f.oreId);
+      const t = tierOf(o.tier);
+      const c = t.color === '#3a1458' ? t.accent : t.color;
+      const v = f.variant !== 'normal' ? f.variant[0].toUpperCase() + f.variant.slice(1) + ' ' : '';
+      return `<div class="find" style="--c:${c}"><b>${esc(v + o.name)}</b> <small>${esc(o.tier)} · 1 in ${formatBig(o.rarity)} · luck ${formatMult(f.luck)}</small></div>`;
+    }).join('');
+  }
+
+  // ------------------------------------------------------ dice equation
+  rollStart() {
+    this.rollParts = [];
+    this.$('roll-slot').innerHTML = '<div class="roll"><div class="eq" id="roll-eq"></div><div class="total" id="roll-total"></div><div id="roll-extra"></div><div class="skip">Click to skip</div></div>';
+  }
+
+  rollEvent(type, d) {
+    const eq = this.$('roll-eq');
+    if (!eq) return;
+    const sep = () => (eq.children.length ? '<span> × </span>' : '');
+    if (type === 'die') {
+      eq.insertAdjacentHTML('beforeend', `${sep()}<span class="slam">${d.value}</span>`);
+      this.$('roll-total').innerHTML = `<span class="slam">= ${formatMult(d.product)}</span>`;
+    } else if (type === 'pick') {
+      eq.insertAdjacentHTML('beforeend', `${sep()}<span class="slam pick">${formatMult(d.power).slice(1)}</span>`);
+      this.$('roll-total').innerHTML = `<span class="slam">= ${formatMult(d.product)}</span>`;
+    } else if (type === 'pet') {
+      eq.insertAdjacentHTML('beforeend', `${sep()}<span class="slam pet" style="font-size:1.25em">${formatMult(d.mult).slice(1)}</span>`);
+      this.$('roll-total').innerHTML = `<span class="slam">= ${formatMult(d.product)}</span>`;
+    } else if (type === 'total') {
+      this.$('roll-total').innerHTML = `<span class="slam">Luck ${formatMult(d.luck)}</span>`;
+    } else if (type === 'perfect') {
+      this.$('roll-extra').innerHTML = '<div class="perfect">PERFECT ROLL</div>';
+    }
+  }
+
+  rollEnd() { this.$('roll-slot').innerHTML = ''; }
+
+  // ------------------------------------------------------- reveal card
+  revealCard({ ore, variant, luck, value, firstTier, skippable }) {
+    const t = tierOf(ore.tier);
+    const c = t.color === '#3a1458' ? t.accent : t.prismatic || t.shifting ? '#ffffff' : t.color;
+    const vb = variant.id !== 'normal' ? `<div class="variant ${variant.id}">${variant.name} ×${variant.mult}</div>` : '';
+    this.$('card-slot').innerHTML = `
+      <div class="reveal-card" style="--c:${c}">
+        <div class="tier">${esc(ore.tier)}${firstTier ? ' · first find of this tier' : ''}</div>
+        <div class="name">${esc(ore.name)}</div>
+        ${vb}
+        <div class="stats">
+          <div><small>Rarity</small><b>1 in ${formatBig(ore.rarity)}</b></div>
+          <div><small>Your luck</small><b>${formatMult(luck)}</b></div>
+          <div class="coins"><small>Value</small><b>${formatBig(value)}</b></div>
+        </div>
+        <div class="cont">${skippable ? 'Click to continue' : ''}</div>
+      </div>`;
+  }
+
+  hideRevealCard() { this.$('card-slot').innerHTML = ''; }
+
+  skipNote(text) {
+    let el = this.$('skipnote');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) { el = h('<div class="skipnote" id="skipnote"></div>'); this.$('fx-slot').appendChild(el); }
+    el.textContent = text;
+  }
+
+  letterbox(on) { this.$('fx-slot').classList.toggle('letterbox', on); }
+
+  // ------------------------------------------------------------ panels
+  openPanel(name, opts = {}) {
+    this.closePanel(true);
+    audio.ui('open');
+    this.panelName = name;
+    const slot = this.$('panel-slot');
+    const ov = h(`<div class="overlay"><div class="panel" role="dialog" aria-label="${esc(opts.title || name)}"><header><h2>${esc(opts.title || name)}</h2><span class="coins-mini" id="p-coins">${formatBig(state.coins)}</span><button class="close" id="p-close" aria-label="Close">✕</button></header><div class="body" id="p-body"></div></div></div>`);
+    slot.appendChild(ov);
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) this.closePanel(); });
+    ov.querySelector('#p-close').addEventListener('click', () => this.closePanel());
+    this.panel = ov;
+    this.body = ov.querySelector('#p-body');
+    const fn = {
+      inventory: () => this.renderInventory(),
+      book: () => this.renderBook(),
+      pickaxes: () => this.renderPickShop(),
+      pets: () => this.renderPetShop(),
+      race: () => this.renderRace(),
+      settings: () => this.renderSettings(),
+      dev: () => this.renderDev(),
+      results: () => this.renderResults(opts.results),
+    }[name];
+    fn();
+    bus.emit('panel', name);
+  }
+
+  refreshPanel() {
+    if (!this.panel) return;
+    this.panel.querySelector('#p-coins').textContent = formatBig(state.coins);
+    const name = this.panelName;
+    const keep = this.selected;
+    if (name === 'inventory') this.renderInventory();
+    else if (name === 'pickaxes') this.renderPickShop(keep);
+    else if (name === 'pets') this.renderPetShop(keep);
+    else if (name === 'race') this.renderRace();
+  }
+
+  closePanel(silent = false) {
+    if (!this.panel) return;
+    if (this.preview) this.preview.stop();
+    this.panel.remove();
+    this.panel = null;
+    const name = this.panelName;
+    this.panelName = null;
+    if (!silent) { audio.ui('close'); bus.emit('panel:closed', name); }
+  }
+
+  get isOpen() { return !!this.panel; }
+
+  ensurePreview() {
+    if (!this.preview) this.preview = new Preview();
+    return this.preview;
+  }
+
+  // --------------------------------------------------------- inventory
+  renderInventory() {
+    const rows = Object.entries(state.inventory).filter(([, n]) => n > 0).map(([k, n]) => {
+      const [id, variant] = k.split(':');
+      const ore = oreById(+id);
+      const mult = variant === 'rainbow' ? 15 : variant === 'shiny' ? 3 : 1;
+      return { key: k, ore, variant, n, each: ore.sell * mult };
+    }).sort((a, b) => b.each - a.each);
+    const total = rows.reduce((s, r) => s + r.each * r.n, 0);
+    const normalTotal = rows.filter((r) => r.variant === 'normal').reduce((s, r) => s + r.each * r.n, 0);
+    const tierOpts = ['<option value="-1">Off</option>', ...TIERS.map((t, i) => `<option value="${i}" ${state.settings.autoSellBelow === i ? 'selected' : ''}>Below ${esc(t.name)}</option>`)].join('');
+    this.body.innerHTML = `
+      <div class="inv-tools">
+        <button class="btn" id="sell-all" ${normalTotal ? '' : 'disabled'}>Sell all for ${formatBig(normalTotal)}</button>
+        <label>Auto-sell <select id="auto">${tierOpts}</select></label>
+        <span style="color:var(--muted);font-size:13px">Shiny and Rainbow ores are never auto-sold; Sell all keeps them too.</span>
+      </div>
+      ${rows.length ? `<div class="scroll"><table class="stack">
+        <thead><tr><th>Ore</th><th class="num">Count</th><th class="num">Each</th><th class="num">Total</th><th></th></tr></thead>
+        <tbody>${rows.map((r) => {
+          const t = tierOf(r.ore.tier);
+          const c = t.color === '#3a1458' ? t.accent : t.color;
+          const vb = r.variant !== 'normal' ? ` <span class="variant-chip" style="font:700 12px var(--num);padding:2px 7px;border-radius:999px;background:${r.variant === 'rainbow' ? 'linear-gradient(90deg,#ff5c5c,#ffd84a,#5cff8a,#5cc8ff,#c45cff)' : '#ffd34d'};color:#1a1000">${r.variant === 'rainbow' ? 'Rainbow' : 'Shiny'}</span>` : '';
+          return `<tr><td><span class="tierdot" style="--c:${c}"></span>${esc(r.ore.name)}${vb}<br><small style="color:var(--muted)">${esc(r.ore.tier)}</small></td>
+            <td class="num">${formatBig(r.n)}</td><td class="num">${formatBig(r.each)}</td><td class="num">${formatBig(r.each * r.n)}</td>
+            <td style="text-align:right;white-space:nowrap"><button class="btn-ghost" data-one="${r.key}">Sell one</button> <button class="btn-ghost" data-all="${r.key}">Sell ${formatBig(r.n)}</button></td></tr>`;
+        }).join('')}</tbody></table></div>
+        <p style="color:var(--muted);text-align:right">Inventory value: <b style="color:var(--brass)">${formatBig(total)}</b></p>` : '<div class="empty">Your bag is empty. Mine a crystal to find ore.</div>'}`;
+    this.body.querySelector('#sell-all')?.addEventListener('click', () => bus.emit('sell:all'));
+    this.body.querySelector('#auto').addEventListener('change', (e) => { state.settings.autoSellBelow = +e.target.value; markDirty(); bus.emit('autosell:changed'); this.renderInventory(); });
+    this.body.querySelectorAll('[data-one]').forEach((b) => b.addEventListener('click', () => bus.emit('sell', { key: b.dataset.one, n: 1 })));
+    this.body.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', () => bus.emit('sell', { key: b.dataset.all, n: Infinity })));
+  }
+
+  // -------------------------------------------------------------- book
+  renderBook(selId) {
+    const found = Object.keys(state.discovered).length;
+    this.body.innerHTML = `
+      <div class="book">
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>Discovered ${found} / 70</b><span style="color:var(--muted)">${TIERS.filter((t) => state.tiersSeen[t.name]).length} / 17 tiers</span></div>
+          <div class="progress" style="margin-bottom:12px"><span style="width:${(found / 70) * 100}%"></span></div>
+          <div class="book-grid" id="bgrid"></div>
+        </div>
+        <div class="preview" id="bdetail"></div>
+      </div>`;
+    const grid = this.body.querySelector('#bgrid');
+    const prev = this.ensurePreview();
+    grid.innerHTML = ORES.map((o) => {
+      const d = state.discovered[o.id];
+      const t = tierOf(o.tier);
+      const c = t.color === '#3a1458' ? t.accent : t.color;
+      return `<button class="cell ${d ? 'found' : ''}" data-id="${o.id}" style="--c:${c}" aria-label="${d ? esc(o.name) : 'Undiscovered ore ' + o.id}"><span class="no">${o.id}</span></button>`;
+    }).join('');
+    // Thumbnails are rendered lazily, a few per frame.
+    const cells = [...grid.querySelectorAll('.cell')];
+    let i = 0;
+    const step = () => {
+      if (!this.panel || this.panelName !== 'book') return;
+      for (let k = 0; k < 4 && i < cells.length; k++, i++) {
+        const id = +cells[i].dataset.id;
+        const d = !!state.discovered[id];
+        const key = id + (d ? 'f' : 's');
+        if (!this.thumbs[key]) {
+          try { this.thumbs[key] = prev.snapshot({ ...buildOreModel(oreById(id), 'normal', { transmission: false }) }, 112, !d); } catch (e) { this.thumbs[key] = ''; }
+        }
+        if (this.thumbs[key]) cells[i].insertAdjacentHTML('afterbegin', `<img alt="" src="${this.thumbs[key]}">`);
+      }
+      if (i < cells.length) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    cells.forEach((c) => c.addEventListener('click', () => this.bookDetail(+c.dataset.id)));
+    this.bookDetail(selId || +(Object.keys(state.discovered).sort((a, b) => b - a)[0] || 1));
+  }
+
+  bookDetail(id) {
+    this.body.querySelectorAll('.cell').forEach((c) => c.classList.toggle('sel', +c.dataset.id === id));
+    const o = oreById(id);
+    const d = state.discovered[id];
+    const t = tierOf(o.tier);
+    const c = t.color === '#3a1458' ? t.accent : t.color;
+    const el = this.body.querySelector('#bdetail');
+    el.innerHTML = `<div class="stage" id="bstage"></div>
+      <h3 style="color:${d ? c : 'var(--muted)'}">${d ? esc(o.name) : 'Undiscovered'}</h3>
+      <p class="look">#${o.id} · ${esc(o.tier)}</p>
+      <div class="statgrid">
+        <div><small>Rarity</small><b>1 in ${formatBig(o.rarity)}</b></div>
+        <div><small>Sell value</small><b>${d ? formatBig(o.sell) : '?'}</b></div>
+        <div><small>Found</small><b>${d ? formatBig(d.count) : 0}</b></div>
+      </div>
+      ${d && d.bestVariant && d.bestVariant !== 'normal' ? `<p class="look">Best variant: ${d.bestVariant === 'rainbow' ? 'Rainbow' : 'Shiny'}</p>` : ''}`;
+    const prev = this.ensurePreview();
+    prev.mount(el.querySelector('#bstage'));
+    if (d) {
+      const m = buildOreModel(o, d.bestVariant || 'normal', { transmission: true });
+      prev.show({ group: m.group, update: (tt) => m.update(tt), dispose: () => m.dispose(), fit: 1.1 });
+    } else {
+      const m = buildOreModel(o, 'normal', { transmission: false });
+      m.group.traverse((x) => { if (x.isMesh) x.material = new THREE_BLACK(); if (x.isSprite) x.visible = false; });
+      prev.show({ group: m.group, update: () => {}, dispose: () => {}, fit: 1.1 });
+    }
+  }
+
+  // ----------------------------------------------------- pickaxe shop
+  renderPickShop(sel) {
+    this.selected = sel || this.selected && pickaxeById(this.selected) ? (sel || this.selected) : state.pickaxe;
+    if (!pickaxeById(this.selected)) this.selected = state.pickaxe;
+    const pet = state.pet ? petById(state.pet) : null;
+    const pm = pet ? pet.luck : 1;
+    this.body.innerHTML = `<div class="shop"><div class="shop-list" id="slist"></div><div class="preview" id="sdetail"></div></div>`;
+    const list = this.body.querySelector('#slist');
+    list.innerHTML = PICKAXES.map((p) => {
+      const owned = state.ownedPickaxes.includes(p.id);
+      const eq = state.pickaxe === p.id;
+      const pr = eq ? '<span class="pr eq">Equipped</span>' : owned ? '<span class="pr own">Owned</span>' : `<span class="pr">${formatBig(p.price)}</span>`;
+      return `<button class="item ${this.selected === p.id ? 'sel' : ''} ${!owned && state.coins < p.price ? 'locked' : ''}" data-id="${p.id}"><span class="nm">${esc(p.name)}</span><span class="sub">${p.dice} dice · ${formatMult(p.power)} power</span>${pr}</button>`;
+    }).join('');
+    list.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => { audio.ui('click'); this.renderPickShop(b.dataset.id); }));
+    const p = pickaxeById(this.selected);
+    const cur = pickaxeById(state.pickaxe);
+    const owned = state.ownedPickaxes.includes(p.id);
+    const newAvg = avgLuck(p.dice, p.power, pm), curAvg = avgLuck(cur.dice, cur.power, pm);
+    const ratio = newAvg / curAvg;
+    const d = this.body.querySelector('#sdetail');
+    d.innerHTML = `<div class="stage" id="sstage"></div>
+      <h3>${esc(p.name)}</h3><p class="look">${esc(p.look)}</p>
+      <div class="statgrid">
+        <div><small>Dice</small><b>${p.dice}d6</b></div>
+        <div><small>Power</small><b>${formatMult(p.power)}</b></div>
+        <div><small>Average luck</small><b>${formatMult(newAvg)}</b></div>
+      </div>
+      <p class="look">${p.id === cur.id ? 'This is your current pickaxe.' : `Luck vs your ${esc(cur.name)}: <b class="${ratio >= 1 ? 'better' : 'worse'}">${ratio >= 1 ? '×' + formatBig(ratio) + ' better' : '×' + formatBig(1 / ratio) + ' worse'}</b>. Max roll ${formatMult(Math.pow(6, p.dice) * p.power * pm)}.`}</p>
+      <div class="btn-row" style="justify-content:flex-start">${owned
+        ? (state.pickaxe === p.id ? '<button class="btn" disabled>Equipped</button>' : '<button class="btn" id="equip">Equip</button>')
+        : `<button class="btn" id="buy" ${state.coins >= p.price ? '' : 'disabled'}>Buy for ${formatBig(p.price)}</button>${state.coins < p.price ? `<span style="color:var(--muted);align-self:center">Need ${formatBig(p.price - state.coins)} more</span>` : ''}`}</div>`;
+    d.querySelector('#buy')?.addEventListener('click', () => bus.emit('buy:pickaxe', p.id));
+    d.querySelector('#equip')?.addEventListener('click', () => bus.emit('equip:pickaxe', p.id));
+    const prev = this.ensurePreview();
+    prev.mount(d.querySelector('#sstage'));
+    const model = buildPickaxe(p.id, { transmission: true });
+    model.group.rotation.z = 0.5;
+    prev.show({ group: model.group, update: (t, dt) => model.update(t, dt), fit: 0.9 });
+  }
+
+  // --------------------------------------------------------- pet shop
+  renderPetShop(sel) {
+    this.selected = sel && petById(sel) ? sel : this.selected && petById(this.selected) ? this.selected : state.pet || PETS[0].id;
+    const pick = pickaxeById(state.pickaxe);
+    this.body.innerHTML = `<div class="shop"><div class="shop-list" id="slist"></div><div class="preview" id="sdetail"></div></div>`;
+    const list = this.body.querySelector('#slist');
+    list.innerHTML = PETS.map((p) => {
+      const owned = state.ownedPets.includes(p.id);
+      const eq = state.pet === p.id;
+      const pr = eq ? '<span class="pr eq">Equipped</span>' : owned ? '<span class="pr own">Owned</span>' : `<span class="pr">${formatBig(p.price)}</span>`;
+      return `<button class="item ${this.selected === p.id ? 'sel' : ''} ${!owned && state.coins < p.price ? 'locked' : ''}" data-id="${p.id}"><span class="nm">${esc(p.name)}</span><span class="sub">${formatMult(p.luck)} luck · ${p.speed} km/h</span>${pr}</button>`;
+    }).join('');
+    list.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => { audio.ui('click'); this.renderPetShop(b.dataset.id); }));
+    const p = petById(this.selected);
+    const cur = state.pet ? petById(state.pet) : null;
+    const owned = state.ownedPets.includes(p.id);
+    const ratio = p.luck / (cur ? cur.luck : 1);
+    const d = this.body.querySelector('#sdetail');
+    d.innerHTML = `<div class="stage" id="sstage"></div>
+      <h3>${esc(p.name)}</h3><p class="look">Race ability: ${esc(p.abilityText)}</p>
+      <div class="statgrid">
+        <div><small>Luck</small><b>${formatMult(p.luck)}</b></div>
+        <div><small>Top speed</small><b>${p.speed} km/h</b></div>
+        <div><small>Average luck</small><b>${formatMult(avgLuck(pick.dice, pick.power, p.luck))}</b></div>
+      </div>
+      <p class="look">${cur && cur.id === p.id ? 'This pet is following you.' : `Luck vs ${cur ? esc(cur.name) : 'no pet'}: <b class="${ratio >= 1 ? 'better' : 'worse'}">${ratio >= 1 ? '×' + formatBig(ratio) + ' better' : '×' + formatBig(1 / ratio) + ' worse'}</b>.`}</p>
+      <div class="btn-row" style="justify-content:flex-start">${owned
+        ? (state.pet === p.id ? '<button class="btn-ghost" id="unequip">Unequip</button>' : '<button class="btn" id="equip">Equip</button>')
+        : `<button class="btn" id="buy" ${state.coins >= p.price ? '' : 'disabled'}>Buy for ${formatBig(p.price)}</button>${state.coins < p.price ? `<span style="color:var(--muted);align-self:center">Need ${formatBig(p.price - state.coins)} more</span>` : ''}`}</div>`;
+    d.querySelector('#buy')?.addEventListener('click', () => bus.emit('buy:pet', p.id));
+    d.querySelector('#equip')?.addEventListener('click', () => bus.emit('equip:pet', p.id));
+    d.querySelector('#unequip')?.addEventListener('click', () => bus.emit('equip:pet', null));
+    const prev = this.ensurePreview();
+    prev.mount(d.querySelector('#sstage'));
+    const pet = buildPet(p.id);
+    prev.show({ group: pet.group, update: (t, dt) => pet.update(dt, { moving: false, t }), fit: 1.0 });
+  }
+
+  // ------------------------------------------------------------- race
+  renderRace() {
+    const pet = state.pet ? petById(state.pet) : null;
+    this.body.innerHTML = `
+      <p style="margin-top:0;color:var(--muted)">${pet ? `You will ride your <b style="color:var(--ink)">${esc(pet.name)}</b> (${pet.speed} km/h, ability: ${esc(pet.abilityText)}).` : 'You need a pet to race. Buy one at the Pet Shop.'} Six racers, three laps. Prizes are in coins only.</p>
+      ${LEAGUES.map((l) => `<div class="league">
+        <div class="ln">${esc(l.name)}<small>Rivals around ${l.rivalSpeed} km/h</small></div>
+        <div class="v"><small>Entry</small>${formatBig(l.entry)}</div>
+        <div class="v"><small>1st</small>${formatBig(l.prizes[0])}</div>
+        <div class="v"><small>2nd</small>${formatBig(l.prizes[1])}</div>
+        <div class="v"><small>3rd</small>${formatBig(l.prizes[2])}</div>
+        <button class="btn" data-league="${l.id}" ${pet && state.coins >= l.entry ? '' : 'disabled'}>Enter</button>
+      </div>`).join('')}
+      <p style="color:var(--muted);font-size:14px">4th to 6th win nothing. Controls: <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>W</kbd> accelerate, <kbd>S</kbd> brake, <kbd>Space</kbd> jump, <kbd>Shift</kbd> boost, <kbd>Q</kbd> ability.</p>`;
+    this.body.querySelectorAll('[data-league]').forEach((b) => b.addEventListener('click', () => bus.emit('race:enter', b.dataset.league)));
+  }
+
+  renderResults(r) {
+    this.body.innerHTML = `<div class="results">${r.order.map((x, i) => `<div class="${x.me ? 'me' : ''}"><span class="p">${i + 1}</span><span>${esc(x.name)}${x.me ? ' (you)' : ''}</span><span style="color:var(--muted)">${x.time}</span><b style="font-family:var(--num);color:var(--brass)">${x.prize ? '+' + formatBig(x.prize) : ''}</b></div>`).join('')}</div>
+      <div class="btn-row" style="margin-top:16px"><button class="btn" id="again" ${state.coins >= r.league.entry ? '' : 'disabled'}>Race again (${formatBig(r.league.entry)})</button><button class="btn-ghost" id="back">Back to the mine</button></div>`;
+    this.body.querySelector('#again').addEventListener('click', () => bus.emit('race:enter', r.league.id));
+    this.body.querySelector('#back').addEventListener('click', () => bus.emit('race:leave'));
+  }
+
+  // ---------------------------------------------------------- settings
+  renderSettings() {
+    const s = state.settings;
+    const tierOpts = ['<option value="-1">Off</option>', ...TIERS.map((t, i) => `<option value="${i}" ${s.autoSellBelow === i ? 'selected' : ''}>Below ${esc(t.name)}</option>`)].join('');
+    this.body.innerHTML = `<div class="settings">
+      <div class="setrow"><span>Graphics<small>Light counts and shadows apply after reload</small></span><select id="q">${QUALITY_ORDER.map((k) => `<option value="${k}" ${s.quality === k ? 'selected' : ''}>${QUALITY[k].label}</option>`).join('')}</select></div>
+      <div class="setrow"><span>Reduce flashing and shake<small>Tones down strobing, glitches and camera shake</small></span><input type="checkbox" class="switch" id="rf" ${s.reduceFlashing ? 'checked' : ''}></div>
+      <div class="setrow"><span>Fast Roll<small>Shorter dice animation</small></span><input type="checkbox" class="switch" id="fr" ${s.fastRoll ? 'checked' : ''}></div>
+      <div class="setrow"><span>Auto-sell<small>Never sells Shiny or Rainbow ores</small></span><select id="as">${tierOpts}</select></div>
+      <div class="setrow"><span>Mouse sensitivity</span><input type="range" id="sens" min="0.2" max="3" step="0.05" value="${s.sensitivity}"></div>
+      <div class="setrow"><span>Field of view</span><input type="range" id="fov" min="60" max="100" step="1" value="${s.fov}"></div>
+      <div class="setrow"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="${s.volume}"></div>
+      <div class="setrow"><span>Music</span><input type="range" id="mus" min="0" max="1" step="0.01" value="${s.music}"></div>
+      <div class="btn-row" style="justify-content:space-between">
+        <button class="btn-ghost danger" id="reset">Reset save</button>
+        <button class="btn" id="resume">Resume</button>
+      </div>
+      <p style="color:var(--muted);font-size:13px;margin:0">Progress saves automatically in this browser. Press <kbd>F2</kbd> for developer tools.</p>
+    </div>`;
+    const b = this.body;
+    const set = (k, v) => { s[k] = v; markDirty(); bus.emit('settings', k); };
+    b.querySelector('#q').addEventListener('change', (e) => set('quality', e.target.value));
+    b.querySelector('#rf').addEventListener('change', (e) => set('reduceFlashing', e.target.checked));
+    b.querySelector('#fr').addEventListener('change', (e) => set('fastRoll', e.target.checked));
+    b.querySelector('#as').addEventListener('change', (e) => { set('autoSellBelow', +e.target.value); bus.emit('autosell:changed'); });
+    b.querySelector('#sens').addEventListener('input', (e) => set('sensitivity', +e.target.value));
+    b.querySelector('#fov').addEventListener('input', (e) => set('fov', +e.target.value));
+    b.querySelector('#vol').addEventListener('input', (e) => set('volume', +e.target.value));
+    b.querySelector('#mus').addEventListener('input', (e) => set('music', +e.target.value));
+    b.querySelector('#resume').addEventListener('click', () => this.closePanel());
+    const reset = b.querySelector('#reset');
+    reset.addEventListener('click', () => {
+      if (reset.dataset.armed) { resetGame(); this.toast('Save reset'); this.closePanel(); return; }
+      reset.dataset.armed = '1';
+      reset.textContent = 'Click again to erase everything';
+      setTimeout(() => { if (reset.isConnected) { delete reset.dataset.armed; reset.textContent = 'Reset save'; } }, 3500);
+    });
+  }
+
+  // --------------------------------------------------------------- dev
+  renderDev() {
+    const pick = pickaxeById(state.pickaxe);
+    const pet = state.pet ? petById(state.pet) : null;
+    this.body.innerHTML = `<div class="dev">
+      <div class="row"><input type="text" id="dc" value="1T" aria-label="Coins to give" style="width:140px"><button class="btn-ghost" id="give">Give coins</button><button class="btn-ghost" id="unlock">Unlock all pickaxes and pets</button></div>
+      <div class="row"><select id="ft">${TIERS.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}</select>
+        <select id="fv"><option value="normal">Normal</option><option value="shiny">Shiny</option><option value="rainbow">Rainbow</option></select>
+        <button class="btn-ghost" id="force">Force this tier's reveal</button></div>
+      <div class="row"><button class="btn-ghost" id="sim">Simulate 100,000 rolls</button><span style="color:var(--muted)">with ${esc(pick.name)} (${pick.dice}d6 ${formatMult(pick.power)}) and ${pet ? esc(pet.name) + ' ' + formatMult(pet.luck) : 'no pet'}</span></div>
+      <pre id="simout">Run a simulation to compare observed drops with the exact expected odds.</pre>
+    </div>`;
+    const b = this.body;
+    b.querySelector('#give').addEventListener('click', () => { const v = parseBig(b.querySelector('#dc').value); if (Number.isFinite(v)) bus.emit('dev:coins', v); });
+    b.querySelector('#unlock').addEventListener('click', () => bus.emit('dev:unlock'));
+    b.querySelector('#force').addEventListener('click', () => bus.emit('dev:force', { tier: +b.querySelector('#ft').value, variant: b.querySelector('#fv').value }));
+    b.querySelector('#sim').addEventListener('click', () => {
+      const out = b.querySelector('#simout');
+      out.textContent = 'Simulating…';
+      setTimeout(() => {
+        const t0 = performance.now();
+        const r = simulateRolls(100000, { diceCount: pick.dice, power: pick.power, petMult: pet ? pet.luck : 1 });
+        const ms = performance.now() - t0;
+        const lines = [`${r.n.toLocaleString()} rolls in ${ms.toFixed(0)} ms · perfect rolls ${r.perfect} · shiny ${r.variants.shiny} (exp ${(r.n / 25).toFixed(0)}) · rainbow ${r.variants.rainbow} (exp ${(r.n / 500).toFixed(0)})`, '', '#   Ore                           Tier              Observed     Expected   Diff'];
+        ORES.forEach((o, i) => {
+          if (r.counts[i] === 0 && r.expected[i] < 0.5) return;
+          const diff = r.expected[i] > 0 ? ((r.counts[i] - r.expected[i]) / r.expected[i]) * 100 : 0;
+          lines.push(`${String(o.id).padEnd(4)}${o.name.slice(0, 29).padEnd(30)}${o.tier.padEnd(18)}${String(r.counts[i]).padStart(8)}  ${r.expected[i].toFixed(1).padStart(11)}  ${(diff >= 0 ? '+' : '') + diff.toFixed(1)}%`);
+        });
+        out.textContent = lines.join('\n');
+      }, 30);
+    });
+  }
+
+  // -------------------------------------------------------- start menu
+  showStart(onPlay, firstTime) {
+    const el = h(`<div class="start" id="start"><div class="start-card">
+      <h1>Crystal Mine</h1>
+      <p class="tag">Mine crystals, roll your dice, reveal what's inside. Then race your pet for more.</p>
+      <div class="keys">
+        <div><kbd>WASD</kbd> <b>move</b></div><div><kbd>Mouse</kbd> <b>look</b></div>
+        <div><kbd>Hold LMB</kbd> <b>mine</b></div><div><kbd>E</kbd> <b>interact</b></div>
+        <div><kbd>Space</kbd> <b>jump</b> · <kbd>Shift</kbd> <b>sprint</b></div><div><kbd>I</kbd> <b>inventory</b> · <kbd>B</kbd> <b>book</b></div>
+      </div>
+      <div class="btn-row"><button class="btn" id="play">${firstTime ? 'Enter the mine' : 'Continue'}</button></div>
+      <p class="note">Graphics: ${QUALITY[state.settings.quality]?.label || 'High'} · change it any time in the menu (<kbd>Esc</kbd>)</p>
+    </div></div>`);
+    this.root.appendChild(el);
+    el.querySelector('#play').addEventListener('click', () => { el.remove(); onPlay(); });
+  }
+
+  // ---------------------------------------------------------- race HUD
+  raceHUD(on) {
+    const slot = this.$('race-slot');
+    if (!on) { slot.innerHTML = ''; return; }
+    slot.innerHTML = `<div class="race-hud">
+      <div class="pos" id="r-pos">1<small>/6</small></div><div class="lap" id="r-lap">Lap 1/3</div>
+      <div class="board" id="r-board"></div>
+      <div class="bars"><div class="lbl"><span>Boost</span><span><kbd>Shift</kbd></span></div><div class="bar boost"><span id="r-boost"></span></div>
+        <div class="lbl"><span id="r-ab">Ability</span><span><kbd>Q</kbd></span></div><div class="bar ability"><span id="r-abil"></span></div></div>
+      <div class="speed"><span id="r-spd">0</span> <small>km/h</small></div>
+      <div class="count" id="r-count"></div></div>`;
+  }
+
+  raceUpdate(d) {
+    const $ = (id) => this.$(id);
+    if (!$('r-pos')) return;
+    $('r-pos').innerHTML = `${d.pos}<small>/6</small>`;
+    $('r-lap').textContent = d.finished ? 'Finished' : `Lap ${d.lap}/3`;
+    $('r-spd').textContent = Math.round(d.speed);
+    $('r-boost').style.width = `${d.boost * 100}%`;
+    $('r-abil').style.width = `${d.ability * 100}%`;
+    $('r-ab').textContent = d.abilityName;
+    $('r-board').innerHTML = d.board.map((b, i) => `<div class="${b.me ? 'me' : ''}"><b>${i + 1}</b> ${esc(b.name)}</div>`).join('');
+  }
+
+  raceCount(text, go = false) {
+    const el = this.$('r-count');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('go', go);
+  }
+}
+
