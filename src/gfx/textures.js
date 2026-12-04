@@ -6,6 +6,11 @@ import { seeded } from '../core/rng.js';
 
 const cache = new Map();
 
+// Texture resolution scale, set from the graphics preset before anything is built.
+let TEX_SCALE = 1;
+export function setTextureScale(k) { TEX_SCALE = k; }
+const scaled = (size) => Math.max(32, Math.round(size * TEX_SCALE));
+
 function dataTex(data, size, srgb, repeat = true) {
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -68,6 +73,7 @@ function cavityAO(h, size, radius = 6, strength = 3) {
  * R = ambient occlusion, G = roughness, B = wetness mask.
  */
 export function rockMaps(size = 512, seed = 11, palette = 'cave') {
+  size = scaled(size);
   const key = `rock${size}${seed}${palette}`;
   if (cache.has(key)) return cache.get(key);
   const n = makeNoise(seed);
@@ -134,6 +140,7 @@ export function rockMaps(size = 512, seed = 11, palette = 'cave') {
 
 /** Weathered wood planks for beams, sleepers, crates and handles. */
 export function woodMaps(size = 256, seed = 3, tone = [0.36, 0.23, 0.13]) {
+  size = scaled(size);
   const key = `wood${size}${seed}${tone.join()}`;
   if (cache.has(key)) return cache.get(key);
   const n = makeNoise(seed);
@@ -167,6 +174,7 @@ export function woodMaps(size = 256, seed = 3, tone = [0.36, 0.23, 0.13]) {
 
 /** Brushed / pitted metal. `rust` 0..1 adds orange corrosion. */
 export function metalMaps(size = 256, seed = 5, rust = 0) {
+  size = scaled(size);
   const key = `metal${size}${seed}${rust}`;
   if (cache.has(key)) return cache.get(key);
   const n = makeNoise(seed);
@@ -197,6 +205,7 @@ export function metalMaps(size = 256, seed = 5, rust = 0) {
 
 /** Fine fur strands as a normal map + slight albedo variation. */
 export function furMaps(size = 256, seed = 9) {
+  size = scaled(size);
   const key = `fur${size}${seed}`;
   if (cache.has(key)) return cache.get(key);
   const n = makeNoise(seed);
@@ -221,6 +230,7 @@ export function furMaps(size = 256, seed = 9) {
 
 /** Overlapping scales (Voronoi-ish) for reptiles, dragons and scaled pickaxes. */
 export function scaleMaps(size = 256, seed = 21) {
+  size = scaled(size);
   const key = `scale${size}${seed}`;
   if (cache.has(key)) return cache.get(key);
   const h = new Float32Array(size * size);
@@ -248,6 +258,7 @@ export function scaleMaps(size = 256, seed = 21) {
 
 /** Tileable star field / nebula for galaxy items and the night sky. */
 export function starfieldTexture(size = 512, seed = 31, nebula = true) {
+  size = scaled(size);
   const key = `stars${size}${seed}${nebula}`;
   if (cache.has(key)) return cache.get(key);
   const n = makeNoise(seed);

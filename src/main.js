@@ -2,7 +2,7 @@
 // every game system, then runs the main loop and the game flow:
 // mine a crystal → roll the dice → reveal the ore → keep or sell it.
 import * as THREE from 'three';
-import { buildCaveGeometry, makeRockMaterial, SPAWN, caveField, caveNormal, groundBelow } from './world/cave.js';
+import { buildCaveGeometry, bakedCaveGeometry, makeRockMaterial, SPAWN, caveField, caveNormal, groundBelow } from './world/cave.js';
 import { CrystalField, setCrystalEnv, tickCrystalMaterials } from './world/crystals.js';
 import { buildProps, DustField, Drips, Pebbles } from './world/props.js';
 import { buildHub, STATIONS } from './world/hub.js';
@@ -12,6 +12,8 @@ import { PetFollower } from './player/pet.js';
 import { PostFX } from './gfx/post.js';
 import { Particles, Debris } from './gfx/particles.js';
 import { featherSprite } from './gfx/textures.js';
+import { CAVE } from './world/caveBaked.js';
+import { setTextureScale } from './gfx/textures.js';
 import { QUALITY, QUALITY_ORDER } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
@@ -68,6 +70,7 @@ async function boot() {
   const hadSave = loadGame();
   let q = QUALITY[state.settings.quality] || QUALITY.medium;
   setupLoadSlider();
+  setTextureScale(q.texScale);
   const canvas = document.getElementById('game');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
@@ -85,7 +88,10 @@ async function boot() {
   const overlay = new THREE.Scene();
 
   progress(0.02, 'Carving tunnels');
-  const geo = await buildCaveGeometry(q.caveStep, (p) => progress(0.05 + p * 0.6));
+  // The cave mesh is baked at build time; fall back to building it if that fails.
+  let geo;
+  try { geo = bakedCaveGeometry(CAVE); } catch (e) { console.warn(e); geo = await buildCaveGeometry(q.caveStep, (p) => progress(0.05 + p * 0.6)); }
+  progress(0.4);
   const rockMat = makeRockMaterial();
   const cave = new THREE.Mesh(geo, rockMat);
   cave.receiveShadow = true;

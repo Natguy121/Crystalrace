@@ -347,3 +347,29 @@ if (uWire > 0.0) {
   };
   return mat;
 }
+
+// --------------------------------------------------------- baked mesh
+/** Unpack the cave mesh baked at build time (scripts/bake-cave.mjs). */
+export function bakedCaveGeometry(baked) {
+  const bytes = (s) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
+  const P = new Uint16Array(bytes(baked.pos)), N = new Int8Array(bytes(baked.nor)), A = new Uint8Array(bytes(baked.ao));
+  const n = baked.count;
+  const positions = new Float32Array(n * 3), normals = new Float32Array(n * 3), ao = new Float32Array(n);
+  const { min, max } = baked;
+  for (let i = 0; i < n; i++) {
+    for (let a = 0; a < 3; a++) {
+      positions[i * 3 + a] = min[a] + (P[i * 3 + a] / 65535) * (max[a] - min[a]);
+      normals[i * 3 + a] = N[i * 3 + a] / 127;
+    }
+    ao[i] = A[i] / 255;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('ao', new THREE.BufferAttribute(ao, 1));
+  const idx = baked.wide ? new Uint32Array(bytes(baked.idx)) : new Uint16Array(bytes(baked.idx));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return geo;
+}

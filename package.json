@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "bake": "node scripts/bake-cave.mjs",
+    "build": "node scripts/bake-cave.mjs && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.js"
   },
