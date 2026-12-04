@@ -165,6 +165,7 @@ async function boot() {
   post.applyQuality(q);
 
   const ui = new UI(document.getElementById('ui'));
+  document.getElementById('menu-btn')?.addEventListener('click', (e) => { e.stopPropagation(); if (ui.isOpen) ui.closePanel(); else openPanel('settings'); });
   const dice = new DiceRoller(scene, sparks);
   const pet = new PetFollower(scene, smoke, sparks);
   if (state.pet) pet.set(state.pet, player.pos, player.yaw);

@@ -264,4 +264,8 @@ input[type=range] { width: 200px; accent-color: var(--brass); }
 
 .qslide { display: flex; align-items: center; gap: 10px; }
 .qslide b { min-width: 54px; text-align: right; color: var(--brass); font-size: 13px; }
-.qslide input { accent-color: var(--brass); width: 120px; }
+.qslide input { accent-color: var(--brass); width: 150px; height: 28px; }
+
+.start-quality { margin-top: 18px; }
+.menu-btn { position: absolute; top: 16px; right: 16px; z-index: 5; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: rgba(12,10,9,.72); color: #fff; font-size: 22px; cursor: pointer; pointer-events: auto; }
+.menu-btn:hover { background: rgba(40,30,22,.85); }

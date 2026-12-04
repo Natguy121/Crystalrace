@@ -2,7 +2,7 @@
 // recent finds, and the panels (inventory, collection book, shops, race
 // leagues, settings, developer tools).
 import * as THREE from 'three';
-import { state, resetGame, markDirty } from '../core/save.js';
+import { state, resetGame, markDirty, saveGame } from '../core/save.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
 import { ORES, oreById } from '../data/ores.js';
@@ -49,6 +49,7 @@ export class UI {
     this.preview = null;
     this.thumbs = {};
     root.innerHTML = `
+      <button class="menu-btn" id="menu-btn" aria-label="Menu and settings">☰</button>
       <div class="hud" id="hud">
         <div class="hud-coins"><div class="coin-icon"></div><div class="val" id="coins">0</div></div>
         <div class="hud-rows">
@@ -112,7 +113,7 @@ export class UI {
   }
 
   setHudVisible(v) {
-    for (const id of ['hud', 'cross', 'pips', 'hint', 'finds']) this.$(id).style.display = v ? '' : 'none';
+    for (const id of ['hud', 'cross', 'pips', 'hint', 'finds', 'menu-btn']) this.$(id).style.display = v ? '' : 'none';
     if (!v) this.setPrompt(null);
   }
 
@@ -562,10 +563,22 @@ export class UI {
         <div><kbd>Space</kbd> <b>jump</b> · <kbd>Shift</kbd> <b>sprint</b></div><div><kbd>I</kbd> <b>inventory</b> · <kbd>B</kbd> <b>book</b></div>
       </div>
       <div class="btn-row"><button class="btn" id="play">${firstTime ? 'Enter the mine' : 'Continue'}</button></div>
-      <p class="note">Graphics: ${QUALITY[state.settings.quality]?.label || 'High'} · change it any time in the menu (<kbd>Esc</kbd>)</p>
+      <label class="load-quality start-quality"><span>Graphics: <b id="sq-label">${QUALITY[state.settings.quality]?.label || 'Medium'}</b></span>
+        <input type="range" id="sq" min="0" max="3" step="1" value="${Math.max(0, QUALITY_ORDER.indexOf(state.settings.quality))}" aria-label="Graphics quality">
+        <small><span>Faster loading</span><span>Better looking</span></small></label>
     </div></div>`);
     this.root.appendChild(el);
     el.querySelector('#play').addEventListener('click', () => { el.remove(); onPlay(); });
+    const sq = el.querySelector('#sq');
+    sq.addEventListener('input', () => { el.querySelector('#sq-label').textContent = QUALITY[QUALITY_ORDER[+sq.value]].label; });
+    sq.addEventListener('change', () => {
+      const k = QUALITY_ORDER[+sq.value];
+      if (k === state.settings.quality) return;
+      state.settings.quality = k;
+      saveGame();
+      el.querySelector('#sq-label').textContent = QUALITY[k].label + ' · reloading…';
+      setTimeout(() => location.reload(), 150);
+    });
   }
 
   // ---------------------------------------------------------- race HUD
