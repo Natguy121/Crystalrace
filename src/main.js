@@ -12,7 +12,7 @@ import { PetFollower } from './player/pet.js';
 import { PostFX } from './gfx/post.js';
 import { Particles, Debris } from './gfx/particles.js';
 import { featherSprite } from './gfx/textures.js';
-import { QUALITY } from './gfx/quality.js';
+import { QUALITY, QUALITY_ORDER } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
 import { state, loadGame, saveGame, startAutosave, markDirty, addCoins, spendCoins } from './core/save.js';
@@ -34,6 +34,7 @@ import { audio } from './audio/audio.js';
 const fill = document.getElementById('load-fill');
 const note = document.getElementById('load-note');
 const progress = (p, text) => { fill.style.width = `${Math.round(p * 100)}%`; if (text) note.textContent = text; };
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const VARIANT_RANK = { normal: 0, shiny: 1, rainbow: 2 };
 const STATION_INFO = {
@@ -44,9 +45,29 @@ const STATION_INFO = {
 };
 const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
+/** Graphics slider on the loading screen: lower loads and runs faster. Changing it reloads. */
+function setupLoadSlider() {
+  const box = document.getElementById('load-quality');
+  if (!box) return;
+  const input = box.querySelector('input');
+  const label = box.querySelector('b');
+  const idx = Math.max(0, QUALITY_ORDER.indexOf(state.settings.quality));
+  input.value = idx;
+  label.textContent = QUALITY[QUALITY_ORDER[idx]].label;
+  input.addEventListener('input', () => { label.textContent = QUALITY[QUALITY_ORDER[+input.value]].label; });
+  input.addEventListener('change', () => {
+    const k = QUALITY_ORDER[+input.value];
+    if (k === state.settings.quality) return;
+    state.settings.quality = k;
+    saveGame();
+    location.reload();
+  });
+}
+
 async function boot() {
   const hadSave = loadGame();
-  let q = QUALITY[state.settings.quality] || QUALITY.high;
+  let q = QUALITY[state.settings.quality] || QUALITY.medium;
+  setupLoadSlider();
   const canvas = document.getElementById('game');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
@@ -64,7 +85,7 @@ async function boot() {
   const overlay = new THREE.Scene();
 
   progress(0.02, 'Carving tunnels');
-  const geo = await buildCaveGeometry(0.6, (p) => progress(0.05 + p * 0.6));
+  const geo = await buildCaveGeometry(q.caveStep, (p) => progress(0.05 + p * 0.6));
   const rockMat = makeRockMaterial();
   const cave = new THREE.Mesh(geo, rockMat);
   cave.receiveShadow = true;
@@ -72,12 +93,14 @@ async function boot() {
   scene.add(cave);
 
   progress(0.68, 'Hanging lanterns');
+  await nextFrame();
   const props = buildProps(scene, q);
   const hub = buildHub(scene, props);
   const hemi = new THREE.HemisphereLight(0x50607e, 0x1c140e, 0.7);
   scene.add(hemi);
 
   progress(0.75, 'Growing crystals');
+  await nextFrame();
   const avoid = Object.values(STATIONS).map((s) => ({ x: s.x, z: s.z, r: 5 }));
   const crystals = new CrystalField(scene, { avoid });
   crystals.initLights(q.crystalLights);
@@ -85,7 +108,8 @@ async function boot() {
 
   // Environment map from the hub for reflections and crystal refraction.
   progress(0.82, 'Lighting the cavern');
-  const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  await nextFrame();
+  const cubeRT = new THREE.WebGLCubeRenderTarget(q.envSize, { type: THREE.HalfFloatType });
   const cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT);
   cubeCam.position.set(0, 3, -2);
   scene.add(cubeCam);
@@ -538,6 +562,11 @@ async function boot() {
   window.addEventListener('resize', resize);
   resize();
 
+  // Compile every shader now (in parallel where the browser allows) instead of
+  // stalling on the first frame.
+  progress(0.9, 'Preparing shaders');
+  await nextFrame();
+  try { await renderer.compileAsync(scene, camera); await renderer.compileAsync(overlay, camera); } catch (e) { console.warn(e); }
   progress(1, 'Ready');
   document.getElementById('loading').classList.add('done');
   startAutosave();

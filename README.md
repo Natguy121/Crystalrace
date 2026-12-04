@@ -70,7 +70,7 @@ UDc, DDc (each ×1,000; 1 UDc = 10^36). Values are ordinary JavaScript doubles.
 
 ## Settings
 
-The menu (`Esc`) has graphics presets (Low, Medium, High, Ultra), **Reduce flashing and
+The loading screen and the menu (`Esc`) have a graphics slider (Low, Medium, High, Ultra; lower loads and runs faster, and phones start on Low), **Reduce flashing and
 shake**, Fast Roll, auto-sell, mouse sensitivity, field of view, volume, music, and a reset
 button. Progress saves automatically to `localStorage` in your browser.
 

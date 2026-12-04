@@ -3,8 +3,10 @@ import { bus } from './events.js';
 
 const KEY = 'crystal-mine-save-v1';
 
+// Phones and small screens start on Low so they load and run quickly.
+const smallDevice = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || Math.min(window.screen?.width || 9999, window.screen?.height || 9999) < 700);
 export const DEFAULT_SETTINGS = {
-  quality: 'high',
+  quality: smallDevice ? 'low' : 'medium',
   reduceFlashing: false,
   fastRoll: false,
   sensitivity: 1,
