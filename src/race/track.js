@@ -16,6 +16,39 @@ const CONTROL = [
   [-102, 0.8, 28], [-108, 0.2, 4], [-92, 0, -12], [-64, 0, -18], [-40, 0, -8], [-18, 0, -10],
 ];
 
+/** Packed, raked sand for the racing surface: lighter than the cavern floor, with paw-worn grooves and edge lines. */
+function roadTexture() {
+  const W = 512, H = 1024;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const rnd = seeded(91);
+  x.fillStyle = '#9a7c5a'; x.fillRect(0, 0, W, H);
+  const img = x.getImageData(0, 0, W, H);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (rnd() - 0.5) * 34;
+    img.data[i] += n; img.data[i + 1] += n * 0.9; img.data[i + 2] += n * 0.75;
+  }
+  x.putImageData(img, 0, 0);
+  // Darker worn racing lanes.
+  for (const lx of [0.3, 0.5, 0.7]) {
+    const g = x.createLinearGradient((lx - 0.08) * W, 0, (lx + 0.08) * W, 0);
+    g.addColorStop(0, 'rgba(60,40,25,0)'); g.addColorStop(0.5, 'rgba(60,40,25,0.28)'); g.addColorStop(1, 'rgba(60,40,25,0)');
+    x.fillStyle = g; x.fillRect((lx - 0.08) * W, 0, 0.16 * W, H);
+  }
+  // Paw prints and scuffs.
+  x.fillStyle = 'rgba(50,32,20,0.35)';
+  for (let i = 0; i < 260; i++) { const px = (0.15 + rnd() * 0.7) * W, py = rnd() * H; x.beginPath(); x.ellipse(px, py, 3 + rnd() * 4, 5 + rnd() * 6, rnd() * 0.6 - 0.3, 0, Math.PI * 2); x.fill(); }
+  // Painted edge lines.
+  x.fillStyle = 'rgba(240,230,210,0.85)';
+  x.fillRect(0.035 * W, 0, 0.018 * W, H);
+  x.fillRect((1 - 0.053) * W, 0, 0.018 * W, H);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 function lavaMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
@@ -39,7 +72,7 @@ function beamMat(color, op = 0.12) {
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Color(color) }, uOp: { value: op } },
     vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = uv.y; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-    fragmentShader: 'uniform vec3 uColor; uniform float uOp; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN, vV)), 1.5); float a = e * vY * uOp; gl_FragColor = vec4(uColor * a, a); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uOp; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN, vV)), 3.0); float a = e * vY * vY * uOp; gl_FragColor = vec4(uColor * a, a); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
 }
@@ -139,7 +172,8 @@ export class Track {
     [rock.map, rock.normalMap, rock.ormMap].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
     const dirt = rockMaps(512, 5, 'track');
     [dirt.map, dirt.normalMap, dirt.ormMap].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
-    const roadMat = new THREE.MeshStandardMaterial({ map: dirt.map, normalMap: dirt.normalMap, roughnessMap: dirt.ormMap, color: 0xb89a7a, roughness: 1, normalScale: new THREE.Vector2(0.8, 0.8) });
+    const roadTex = roadTexture();
+    const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, normalMap: dirt.normalMap, roughness: 0.92, normalScale: new THREE.Vector2(0.35, 0.35) });
     const wood = woodMaps(256, 8);
     [wood.map, wood.normalMap].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
     const plankMat = new THREE.MeshStandardMaterial({ map: wood.map, normalMap: wood.normalMap, color: 0xa08060, roughness: 0.85 });
@@ -169,7 +203,7 @@ export class Track {
       const buf = onBridge ? plank : road;
       const base = buf.pos.length / 3;
       buf.pos.push(L.x, L.y, L.z, R.x, R.y, R.z);
-      buf.uv.push(0, s / (onBridge ? 2 : 6), onBridge ? w / 1.5 : 2, s / (onBridge ? 2 : 6));
+      buf.uv.push(0, s / (onBridge ? 2 : 12), onBridge ? w / 1.5 : 1, s / (onBridge ? 2 : 12));
       const prev = onBridge ? prevPlank : prevRoad;
       if (prev >= 0 && !inGap && !(this.groundAt(s - this.step) === -Infinity)) pushQuad(buf, prev, prev + 1, base, base + 1);
       if (onBridge) { prevPlank = base; prevRoad = -1; } else { prevRoad = base; prevPlank = -1; }
@@ -550,7 +584,7 @@ export class Track {
       g.add(spot, spot.target);
       spots.push(spot);
       const beamLen = head.position.distanceTo(f.p);
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(beamLen * 0.42, beamLen, 24, 1, true), beamMat('#fff0d6', 0.07));
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(beamLen * 0.38, beamLen, 48, 1, true), beamMat('#fff0d6', 0.035));
       beam.position.copy(head.position).lerp(f.p, 0.5);
       beam.quaternion.setFromUnitVectors(V(0, -1, 0), f.p.clone().sub(head.position).normalize());
       g.add(beam);

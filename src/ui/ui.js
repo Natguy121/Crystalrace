@@ -24,6 +24,21 @@ const h = (html) => { const t = document.createElement('template'); t.innerHTML 
 // A plain black material for undiscovered silhouettes in the book.
 class THREE_BLACK extends THREE.MeshBasicMaterial { constructor() { super({ color: 0x0b0b0e }); } }
 
+/** Animate a number from 0 to `target` on a log scale so it rolls through K, M, B, … */
+function countUp(el, target, dur = 1) {
+  if (!el) return;
+  const t0 = performance.now();
+  const lt = Math.log10(target + 1);
+  const step = (now) => {
+    if (!el.isConnected) return;
+    const k = Math.min(1, (now - t0) / (dur * 1000));
+    const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = formatBig(k >= 1 ? target : Math.pow(10, lt * e) - 1);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet;
 
 export class UI {
@@ -183,10 +198,12 @@ export class UI {
         <div class="stats">
           <div><small>Rarity</small><b>1 in ${formatBig(ore.rarity)}</b></div>
           <div><small>Your luck</small><b>${formatMult(luck)}</b></div>
-          <div class="coins"><small>Value</small><b>${formatBig(value)}</b></div>
+          <div class="coins"><small>Value</small><b id="rc-val">0</b></div>
         </div>
         <div class="cont">${skippable ? 'Click to continue' : ''}</div>
       </div>`;
+    // The coin value counts up through the suffixes.
+    countUp(this.$('rc-val'), value, 1.1);
   }
 
   hideRevealCard() { this.$('card-slot').innerHTML = ''; }
@@ -580,6 +597,7 @@ export class UI {
     if (!el) return;
     el.textContent = text || '';
     el.classList.toggle('go', go);
+    el.classList.toggle('msg', !!text && text.length > 3);
   }
 }
 

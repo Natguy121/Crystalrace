@@ -239,6 +239,7 @@ input[type=range] { width: 200px; accent-color: var(--brass); }
 .race-hud .board div.me { background: rgba(255,207,122,.22); }
 .race-hud .count { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font: 900 140px/1 var(--title); color: #fff; text-shadow: 0 0 40px rgba(255,190,80,.7); }
 .race-hud .count.go { color: var(--good); }
+.race-hud .count.msg { font-size: clamp(40px, 7vw, 76px); white-space: nowrap; text-shadow: 0 4px 0 rgba(0,0,0,.45), 0 0 30px rgba(255,190,80,.5); }
 .results { display: grid; gap: 6px; }
 .results div { display: grid; grid-template-columns: 40px 1fr auto auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.05); }
 .results div.me { background: rgba(255,207,122,.15); border: 1px solid var(--line-strong); }

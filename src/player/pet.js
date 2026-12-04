@@ -60,8 +60,9 @@ export class PetFollower {
     if (!this.rig) return;
     this.t += dt;
     const flying = this.rig.flying;
-    // Follow slightly behind and to the right of the player.
-    const target = player.pos.clone().add(V(0.85, 0, 0.9).applyAxisAngle(V(0, 1, 0), player.yaw));
+    // Walk alongside, ahead and to the left, so it stays in view (the pickaxe is on the right).
+    const target = player.pos.clone().add(V(-1.2, 0, -2.4).applyAxisAngle(V(0, 1, 0), player.yaw));
+    if (caveField(target.x, target.y + 0.9, target.z) < 0.35) target.copy(player.pos).add(V(0.9, 0, 0.9).applyAxisAngle(V(0, 1, 0), player.yaw));
     const to = target.clone().sub(this.pos);
     to.y = 0;
     const dist = to.length();

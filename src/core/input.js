@@ -38,7 +38,7 @@ export const input = {
       this.dx += e.movementX || 0;
       this.dy += e.movementY || 0;
     });
-    document.addEventListener('pointerlockerror', () => { this.fallback = true; bus.emit('lockfail'); });
+    document.addEventListener('pointerlockerror', () => { if (!this.fallback) { this.fallback = true; bus.emit('lockfail'); } });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
       if (!this.locked) this.mouseDown = false;
@@ -46,7 +46,9 @@ export const input = {
     });
   },
   lock() {
-    if (this.fallback || this.locked) return;
+    if (this.locked) return;
+    // A refusal (sandboxed frame, or no user gesture) switches on drag-to-look;
+    // later clicks still try again, so a working lock takes over when it can.
     const fail = () => { if (!this.fallback) { this.fallback = true; bus.emit('lockfail'); } };
     try {
       if (!this.canvas.requestPointerLock) { fail(); return; }

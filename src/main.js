@@ -95,6 +95,7 @@ async function boot() {
   scene.environment = pmrem.fromCubemap(cubeRT.texture).texture;
   scene.environmentIntensity = 0.6;
   overlay.environment = scene.environment;
+  overlay.environmentIntensity = 0.4;
 
   const player = new FPSController(camera);
   player.colliders.push(...props.colliders, ...hub.colliders);
@@ -562,11 +563,12 @@ async function boot() {
   let time = 0;
   const tmp = new THREE.Vector3();
   let fpsAcc = 0, fpsFrames = 0, slowSeconds = 0, warned = false;
-  window.__game = { scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, race, pet, ui, state, findOre, get mode() { return mode; } };
+  window.__game = { scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, race, pet, ui, state, findOre, bus, get mode() { return mode; } };
 
   renderer.setAnimationLoop(() => {
     clock.update();
-    const rawDt = Math.min(window.__dtCap || 0.05, clock.getDelta());
+    const realDt = clock.getDelta();
+    const rawDt = Math.min(window.__dtCap || 0.05, realDt);
     const ts = mode === 'reveal' ? reveal.timeScale : 1;
     const dt = rawDt * ts;
     time += rawDt;
@@ -576,6 +578,8 @@ async function boot() {
       sparks.update(rawDt); smoke.update(rawDt);
       ui.tick(rawDt);
       audio.updateListener(camera);
+      fpsAcc += realDt; fpsFrames++;
+      if (fpsAcc >= 1) { window.__fps = fpsFrames / fpsAcc; fpsAcc = 0; fpsFrames = 0; }
       return; // the race renders itself
     }
 
@@ -621,7 +625,7 @@ async function boot() {
     post.render(rawDt, time);
 
     // Gentle performance watchdog: suggest a lower preset if frames stay slow.
-    fpsAcc += rawDt; fpsFrames++;
+    fpsAcc += realDt; fpsFrames++;
     if (fpsAcc >= 1) {
       const fps = fpsFrames / fpsAcc;
       window.__fps = fps;

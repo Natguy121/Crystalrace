@@ -62,6 +62,9 @@ function skyMaterial(kind) {
 export class RevealDirector {
   constructor(ctx) {
     this.ctx = ctx;
+    this.worldShown = true;
+    const setWorld = ctx.setWorldVisible;
+    ctx.setWorldVisible = (v) => { this.worldShown = v; setWorld(v); };
     this.active = false;
     this.timeScale = 1;
     this.fx = new THREE.Group();
@@ -222,10 +225,15 @@ export class RevealDirector {
   }
 
   runEvents(all = false) {
-    for (const e of this.events) {
-      if (!e.done && (all || this.t >= e.t)) { e.done = true; e.fn(); }
+    // Callbacks may schedule more events, so keep picking the earliest due one.
+    for (let guard = 0; guard < 2000; guard++) {
+      let next = null;
+      for (const e of this.events) if (!e.done && (all || this.t >= e.t) && (!next || e.t < next.t)) next = e;
+      if (!next) break;
+      next.done = true;
+      next.fn();
     }
-    this.events.sort((a, b) => a.t - b.t);
+    if (this.events.length > 64) this.events = this.events.filter((e) => !e.done);
   }
 
   update(dt) {
@@ -264,6 +272,10 @@ export class RevealDirector {
     const cam = ctx.camera;
     const a = 1 - Math.exp(-dt * this.camLerp);
     cam.position.lerp(this.camPos, a);
+    if (this.worldShown) {
+      // Pull the camera toward the ore until it is in open air.
+      for (let i = 0; i < 8 && caveField(cam.position.x, cam.position.y, cam.position.z) < 0.3; i++) cam.position.lerp(this.P, 0.18);
+    }
     this.lookCur.lerp(this.camLook, a);
     cam.lookAt(this.lookCur);
     if (this.shakeAmt > 0) {
@@ -588,7 +600,7 @@ export class RevealDirector {
         p.children.forEach((e) => { e.scale.y = 0.06 * open + 0.001; });
         p.lookAt(this.ctx.camera.position);
       }
-      this.ctx.post.u.uFade.value = 0.8 - 0.5 * clamp01((t - 3.5) / 1.2);
+      this.ctx.post.u.uFade.value = 0.8 * (1 - clamp01((t - 3.5) / 1.3));
     });
     // The ore forms from smoke.
     this.at(fo + 1.6, () => {
@@ -889,9 +901,11 @@ export class RevealDirector {
         void main(){ vec2 c = vUv - 0.5; float r = length(c);
           float m = smoothstep(uOpen*0.5, uOpen*0.5 - 0.06, r + n(vUv*12.0)*0.05);
           float f = n(vUv*8.0 + uTime*0.3) * 0.6 + n(vUv*20.0 - uTime*0.5) * 0.4;
-          vec3 col = mix(vec3(1.2,0.08,0.0), vec3(4.0,1.6,0.2), pow(f, 2.0));
-          float rim = smoothstep(0.06, 0.0, abs(r - uOpen*0.47)) * step(0.01, uOpen);
-          gl_FragColor = vec4(col * m + vec3(3.0,0.6,0.1) * rim, max(m, rim)); }`,
+          vec3 hot = mix(vec3(0.7,0.04,0.0), vec3(2.6,0.9,0.1), pow(f, 2.5));
+          float crust = smoothstep(0.42, 0.6, n(vUv*14.0 + vec2(uTime*0.04, 0.0)));
+          vec3 col = mix(hot, vec3(0.04,0.012,0.008), crust * 0.85);
+          float rim = smoothstep(0.05, 0.0, abs(r - uOpen*0.47)) * step(0.01, uOpen);
+          gl_FragColor = vec4(col * m + vec3(1.8,0.35,0.05) * rim, max(m, rim)); }`,
       transparent: true, depthWrite: false,
     });
     const lava = this.add(new THREE.Mesh(new THREE.PlaneGeometry(10, 10), lavaMat));
@@ -924,14 +938,14 @@ export class RevealDirector {
         l.quaternion.copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), i % 2 ? Math.PI / 2 : 0));
       });
     };
-    this.at(fo, () => { audio.chains(); this.shake(0.6); this.ctx.setLanternDim(0.35); this.ctx.post.u.uTint.value.set(1.4, 0.5, 0.45, 0.3); });
+    this.at(fo, () => { audio.chains(); this.shake(0.6); this.ctx.setLanternDim(0.35); this.ctx.post.u.uTint.value.set(1.3, 0.55, 0.5, 0.22); });
     this.during(fo, fo + 0.8, (k) => { seal.scale.setScalar(ease.back(k)); chains.forEach((c) => placeChain(c, ease.out(k))); });
     this.at(fo + 0.4, () => audio.chains());
     this.at(fo + 1.1, () => { audio.rumble(3, 1); });
     this.during(fo + 1.1, fo + 3.6, (k, dt, t) => {
       lavaMat.uniforms.uOpen.value = ease.out(k) * 0.9;
       lavaMat.uniforms.uTime.value = t;
-      lavaLight.intensity = 30 * k;
+      lavaLight.intensity = 9 * k;
       this.shake(0.15);
       if (Math.random() < 0.7) { const p = V(this.P.x + (Math.random() - 0.5) * 6 * k, fy + 0.1, this.P.z + (Math.random() - 0.5) * 6 * k); this.ctx.sparks.emit(p.x, p.y, p.z, 0, 1 + Math.random() * 2, 0, { size: 0.06, life: 1.6, color: [4, 1.2, 0.2], gravity: -0.2 }); }
       seal.rotation.y = t * 0.6;

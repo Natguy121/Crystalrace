@@ -174,8 +174,8 @@ export function buildRider({ jacket = 0xc8502a, trim = 0x2a2420, helmet = 0xe8b0
   const apply = (t, bounce) => {
     spine.rotation.x = cur.spine;
     neck.rotation.x = cur.head;
-    arms[0].sh.rotation.set(cur.uaL[0], 0, -cur.uaL[1] * 0.5 - 0.1);
-    arms[1].sh.rotation.set(cur.uaR[0], 0, -cur.uaR[1] * 0.5 + 0.1);
+    arms[0].sh.rotation.set(cur.uaL[0], 0, -cur.uaL[1] - 0.1);
+    arms[1].sh.rotation.set(cur.uaR[0], 0, -cur.uaR[1] + 0.1);
     arms[0].el.rotation.x = cur.faL;
     arms[1].el.rotation.x = cur.faR;
     legs[0].hip.rotation.set(cur.thL[0], 0, -cur.thL[1]);

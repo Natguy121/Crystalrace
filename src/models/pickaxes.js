@@ -167,7 +167,7 @@ export function buildPickaxe(id, { transmission = true } = {}) {
       break;
     }
     case 'golden': {
-      const gold = new THREE.MeshStandardMaterial({ color: 0xffc85a, metalness: 1, roughness: 0.16, normalMap: engravingNormal(), normalScale: new THREE.Vector2(0.4, 0.4) });
+      const gold = new THREE.MeshStandardMaterial({ color: 0xffd27a, metalness: 1, roughness: 0.24, normalMap: engravingNormal(), normalScale: new THREE.Vector2(0.18, 0.18) });
       addHandle(woodMat(true, 0xaa8866));
       addHead(gold);
       collar(gold, 0.042, 0.13);

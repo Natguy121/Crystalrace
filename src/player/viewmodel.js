@@ -19,7 +19,7 @@ export class Viewmodel {
     this.root = new THREE.Group();
     scene.add(this.root);
     this.rig = new THREE.Group();
-    this.rig.position.set(0.3, -0.46, -0.6);
+    this.rig.position.set(0.4, -0.5, -0.62);
     this.root.add(this.rig);
     this.holder = new THREE.Group();
     this.rig.add(this.holder);
@@ -37,7 +37,7 @@ export class Viewmodel {
     this.buildHands();
     // Lights for the overlay scene.
     const hemi = new THREE.HemisphereLight(0x8a9ab8, 0x2a1a10, 0.6);
-    const key = new THREE.PointLight(0xffb070, 3, 4, 1.5);
+    const key = new THREE.PointLight(0xffc89a, 2.2, 4, 1.5);
     key.position.set(-0.4, 0.3, 0.2);
     this.root.add(key);
     this.keyLight = key;

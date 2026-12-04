@@ -47,12 +47,13 @@ const FinalShader = {
     uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
     uDesat: { value: 0 },
     uWarp: { value: 0 },
+    uBlur: { value: 0 },
     uRes: { value: new THREE.Vector2(1, 1) },
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse; uniform sampler2D tCrack;
-uniform float uTime, uGrain, uVignette, uAberration, uFade, uGlitch, uCrack, uMirror, uDesat, uWarp;
+uniform float uTime, uGrain, uVignette, uAberration, uFade, uGlitch, uCrack, uMirror, uDesat, uWarp, uBlur;
 uniform vec4 uFlash; uniform vec4 uTint; uniform vec2 uRes;
 varying vec2 vUv;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
@@ -93,6 +94,13 @@ void main(){
   col.g = texture2D(tDiffuse, uv).g;
   col.b = texture2D(tDiffuse, uv - dir * ab).b;
   if (uGlitch > 0.0 && hash(vec2(floor(uv.y * 60.0), floor(uTime * 20.0))) < uGlitch * 0.15) col = col.gbr;
+  // Radial motion blur for speed: the centre stays sharp, the edges streak.
+  if (uBlur > 0.0) {
+    vec3 acc = col; float wsum = 1.0;
+    vec2 d = (uv - 0.5) * uBlur * 0.05;
+    for (int i = 1; i < 8; i++) { float w = 1.0 - float(i) / 8.0; acc += texture2D(tDiffuse, uv - d * float(i)).rgb * w; wsum += w; }
+    col = acc / wsum;
+  }
   col += crack.a * uCrack * 0.45;
   float l = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(col, vec3(l), uDesat);

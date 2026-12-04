@@ -24,6 +24,75 @@ const JACKETS = [0x2f6fd0, 0x3aa050, 0x8a3ac8, 0xd0a020, 0x20a0a8, 0xc83a6a, 0x6
 const ABILITY_NAMES = { shortcut: 'Shortcut', glide: 'Glide', dig: 'Dig', dash: 'Dash', firetrail: 'Fire trail', smash: 'Smash', teleport: 'Teleport', fly: 'Fly' };
 const fmtTime = (t) => { const m = Math.floor(t / 60); const s = t - m * 60; return `${m}:${s.toFixed(2).padStart(5, '0')}`; };
 
+const leather = () => new THREE.MeshStandardMaterial({ color: 0x5a3018, roughness: 0.55 });
+const plate = () => new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.9, roughness: 0.3 });
+
+/** Saddle, blanket and racing armour sized to a pet's bounding box (pet-local units). */
+function buildGear(box, me) {
+  const g = new THREE.Group();
+  const size = box.getSize(V()), c = box.getCenter(V());
+  const w = size.x, l = size.z, top = box.max.y;
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, top * 0.04, l * 0.4), new THREE.MeshStandardMaterial({ color: me ? 0xa8281e : 0x24508a, roughness: 0.9 }));
+  blanket.position.set(c.x, top * 0.97, c.z);
+  const saddle = new THREE.Mesh(new THREE.CapsuleGeometry(w * 0.16, l * 0.16, 4, 10), leather());
+  saddle.rotation.x = Math.PI / 2;
+  saddle.scale.set(1, 1, 0.45);
+  saddle.position.set(c.x, top * 1.0, c.z - l * 0.02);
+  const horn = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.03, w * 0.04, top * 0.12, 8), leather());
+  horn.position.set(c.x, top * 1.06, c.z + l * 0.13);
+  g.add(blanket, saddle, horn);
+  // Chest plate and flank plates.
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2.4), plate());
+  chest.scale.set(w * 0.34, top * 0.22, l * 0.08);
+  chest.rotation.x = Math.PI / 2;
+  chest.position.set(c.x, top * 0.62, box.max.z - l * 0.22);
+  g.add(chest);
+  for (const sd of [-1, 1]) {
+    const flank = new THREE.Mesh(new THREE.BoxGeometry(w * 0.04, top * 0.26, l * 0.3), plate());
+    flank.position.set(c.x + sd * w * 0.36, top * 0.68, c.z);
+    flank.rotation.z = sd * 0.25;
+    g.add(flank);
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(w * 0.33, w * 0.02, 6, 20, Math.PI), leather());
+    strap.position.set(c.x, top * 0.72, c.z + l * 0.05);
+    strap.rotation.y = Math.PI / 2;
+    strap.scale.set(1, top / w * 0.9, 1);
+    g.add(strap);
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+function crackTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d');
+  x.strokeStyle = '#ffb060'; x.shadowColor = '#ff7a20'; x.shadowBlur = 10; x.lineCap = 'round';
+  for (let k = 0; k < 11; k++) {
+    let px = 256, py = 256, a = (k / 11) * Math.PI * 2 + Math.random() * 0.4;
+    x.lineWidth = 7;
+    x.beginPath(); x.moveTo(px, py);
+    for (let i = 0; i < 9; i++) { a += (Math.random() - 0.5) * 0.7; px += Math.cos(a) * 26; py += Math.sin(a) * 26; x.lineTo(px, py); x.lineWidth = Math.max(1.5, 7 - i * 0.7); }
+    x.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function runeDiscTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d');
+  x.translate(256, 256);
+  x.strokeStyle = '#7ae8ff'; x.shadowColor = '#3ad0ff'; x.shadowBlur = 16; x.lineCap = 'round';
+  for (const [r, w] of [[236, 6], [200, 3], [120, 4], [70, 2]]) { x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.stroke(); }
+  x.lineWidth = 4;
+  for (let k = 0; k < 16; k++) {
+    x.save(); x.rotate((k / 16) * Math.PI * 2); x.translate(0, -218);
+    x.beginPath();
+    for (let i = 0; i < 3; i++) { const a = Math.random() * 6.28; x.moveTo(Math.cos(a) * 10, Math.sin(a) * 10); x.lineTo(Math.cos(a + 2.4) * 12, Math.sin(a + 2.4) * 12); }
+    x.stroke(); x.restore();
+  }
+  for (let k = 0; k < 6; k++) { x.save(); x.rotate((k / 6) * Math.PI * 2); x.beginPath(); x.moveTo(0, -70); x.lineTo(0, -200); x.stroke(); x.restore(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 class Racer {
   constructor(race, { name, me, petId, topKmh, jacket, skill }) {
     this.race = race;
@@ -37,12 +106,16 @@ class Racer {
     this.pet = buildPet(petId);
     this.pet.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     this.rideScale = 1.05 / this.pet.height;
+    const box = new THREE.Box3().setFromObject(this.pet.group);
+    this.box = box;
+    this.gear = buildGear(box, me);
+    this.pet.group.add(this.gear);
     this.pet.group.scale.setScalar(this.rideScale);
     this.group.add(this.pet.group);
     this.rider = buildRider({ jacket, helmet: me ? 0xe8b020 : 0xb0b4bc, scarf: me ? 0xd83a2a : 0x2a7bd8 });
     this.rider.group.scale.setScalar(0.92);
     this.rider.setPose('ride', true);
-    this.seatY = this.pet.flying ? 0.5 : 1.0;
+    this.seatY = Math.min(box.max.y, this.pet.height * 1.15) * this.rideScale * 0.96 + 0.06;
     this.group.add(this.rider.group);
     this.s = 0; this.x = 0; this.y = 0; this.vy = 0;
     this.speed = 0;
@@ -109,6 +182,17 @@ export class RaceMode {
     this.rocks.floorY = -3;
     scene.add(this.rocks.mesh);
     this.fireTrail = [];
+    this.runeMat = new THREE.MeshBasicMaterial({ map: runeDiscTexture(), color: new THREE.Color(1.6, 2.2, 2.6), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.rune = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), this.runeMat);
+    this.rune.renderOrder = 2;
+    scene.add(this.rune);
+    this.crackTex = crackTexture();
+    this.cracks = [0, 1, 2].map(() => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.crackTex, color: new THREE.Color(2.2, 1.2, 0.5), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.renderOrder = 3;
+      scene.add(m);
+      return m;
+    });
     this.resize(window.innerWidth, window.innerHeight);
   }
 
@@ -160,14 +244,24 @@ export class RaceMode {
       this.place(r, 0);
     });
     this.me.pet.group.scale.setScalar(1);
+    this.me.gear.visible = false;
     this.me.rider.setPose('wave', true);
+    // The rune platform the pet walks onto, and its starting spot to the side.
+    this.me.homeX = this.me.x;
+    const f0 = this.track.frameAt(this.me.s, {});
+    this.rune.position.copy(f0.p).addScaledVector(f0.side, this.me.x).addScaledVector(f0.up, 0.04);
+    this.rune.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f0.side, f0.t.clone().negate(), f0.up));
+    this.runeMat.opacity = 0;
+    this.cracks.forEach((c, i) => { c.material.opacity = 0; c.position.copy(this.rune.position).addScaledVector(f0.up, 0.01 * (i + 1)); c.quaternion.copy(this.rune.quaternion); c.rotateZ(i * 2.1); c.scale.setScalar(0.01); });
+    this.me.x = this.me.homeX + 4.5;
+    this.pulsed = 0;
     this.track.setLamps(0);
     this.track.crowd.excite = 0.35;
     // Hand rendering to the race scene.
     ctx.post.setScene(this.scene, this.camera);
     ctx.post.setDOF(0);
     this.savedFog = null;
-    ctx.ui.raceHUD(true);
+    ctx.ui.raceHUD(false);
     ctx.ui.letterbox(true);
     ctx.ui.skipNote('Click to skip');
     audio.setMusic('silent');
@@ -211,7 +305,7 @@ export class RaceMode {
     r.group.rotateY(-r.visSteer * 0.25);
     r.group.rotateZ(r.visSteer * 0.12);
     if (r.airborne) r.group.rotateX(-clamp(r.vy * 0.05, -0.3, 0.3));
-    r.rider.group.position.set(0, r.seatY + (r.pet.flying ? 0 : 0) - 0.92 * 0.92 + 0.05, -0.05);
+    if (!(r.me && this.phase === 'grow')) r.rider.group.position.set(0, r.seatY - 0.92 * 0.92 + 0.05, -0.05);
     r.pos = pos;
     r.frame = f;
   }
@@ -461,9 +555,15 @@ export class RaceMode {
     this.phase = 'count';
     this.phaseT = 0;
     this.me.pet.group.scale.setScalar(this.me.rideScale);
+    this.me.gear.visible = true;
+    this.me.x = this.me.homeX;
     this.me.rider.setPose('ride', true);
+    this.me.rider.group.position.set(0, this.me.seatY - 0.92 * 0.92 + 0.05, -0.05);
+    this.runeMat.opacity = 0;
+    this.cracks.forEach((c) => { c.material.opacity = 0; });
     this.ctx.ui.letterbox(false);
     this.ctx.ui.skipNote(null);
+    this.ctx.ui.raceHUD(true);
     this.counted = 0;
   }
 
@@ -530,9 +630,10 @@ export class RaceMode {
     const st = this.standings();
     this.final = st;
     this.buildPodium();
-    this.ctx.ui.raceCount('', false);
+    this.ctx.ui.raceHUD(false);
     this.ctx.ui.letterbox(true);
     this.ctx.ui.skipNote('Click to continue');
+    this.ctx.post.u.uBlur.value = 0;
     // Everyone else leaves the track; the top three take the podium.
     for (const r of this.racers) r.group.visible = false;
     st.slice(0, 3).forEach(({ r }, i) => {
@@ -570,6 +671,7 @@ export class RaceMode {
     ctx.ui.skipNote(null);
     ctx.post.setScene(ctx.scene, ctx.camera);
     ctx.post.u.uFade.value = 0;
+    ctx.post.u.uBlur.value = 0;
     if (this.podium) { this.scene.remove(this.podium); this.podium = null; }
     this.resolve(this.result);
   }
@@ -603,7 +705,7 @@ export class RaceMode {
         if (!this.photo && this.phaseT > 3.5) this.startPodium();
       }
     } else if (this.phase !== 'podium') {
-      for (const r of this.racers) { this.place(r, dt); r.pet.update(dt, { moving: false }); r.rider.update(dt, this.t, { wind: 0.1, wave: r.me && this.phase === 'grow' }); }
+      for (const r of this.racers) { if (!(r.me && this.phase === 'grow')) { this.place(r, dt); r.pet.update(dt, { moving: false }); } r.rider.update(dt, this.t, { wind: 0.1, wave: r.me && this.phase === 'grow' && this.phaseT < 4.4 }); }
     }
     if (this.phase === 'podium') this.updatePodium(rawDt);
     for (let i = this.fireTrail.length - 1; i >= 0; i--) { this.fireTrail[i].life -= dt; if (this.fireTrail[i].life <= 0) this.fireTrail.splice(i, 1); }
@@ -644,53 +746,87 @@ export class RaceMode {
   updateGrow(dt) {
     const me = this.me;
     const t = this.phaseT;
+    // 0–1.3 s: the pet trots onto the glowing rune platform and looks back at you.
+    const walk = clamp01((t - 0.1) / 1.2);
+    me.x = me.homeX + 4.5 * (1 - ease.inOut(walk));
+    this.place(me, dt);
+    const lookBack = clamp01((t - 1.2) / 0.4);
+    me.pet.group.rotation.y = walk < 1 ? Math.PI / 2 * Math.sin(walk * Math.PI) * 0.9 : Math.PI * 0.85 * ease.inOut(lookBack) * (t < 3.9 ? 1 : 1 - clamp01((t - 3.9) / 0.4));
+    me.pet.update(dt, { moving: walk > 0 && walk < 1, speed: 0.8 });
+    this.runeMat.opacity = clamp01((t - 0.3) / 0.6) * (0.75 + 0.25 * Math.sin(t * 6));
+    this.rune.rotateZ(dt * 0.4);
     const p = me.group.position;
-    // Orbit around the pet.
-    const ang = 0.6 + t * 0.35;
-    const rad = 3.2 + ease.inOut(clamp01((t - 1.2) / 3)) * 4;
+    // Camera circles the platform.
+    const ang = 0.5 + t * 0.42;
+    const rad = 3.4 + ease.inOut(clamp01((t - 1.6) / 2.6)) * 4.2;
     const f = me.frame || this.track.frameAt(me.s, {});
-    const back = f.t.clone().negate();
-    const dir = back.applyAxisAngle(f.up, ang);
-    this.camPos.copy(p).addScaledVector(dir, rad).add(V(0, 1.2 + rad * 0.25, 0));
-    this.camLook.copy(p).add(V(0, 0.4 + me.rideScale * me.pet.height * 0.6 * clamp01((t - 1.2) / 2.5), 0));
+    const dir = f.t.clone().negate().applyAxisAngle(f.up, ang);
+    this.camPos.copy(p).addScaledVector(dir, rad).add(V(0, 1.1 + rad * 0.28, 0));
+    const curH = me.pet.group.scale.x * me.pet.height;
+    this.camLook.copy(p).add(V(0, 0.3 + curH * 0.6, 0));
     this.camera.position.lerp(this.camPos, t < 0.05 ? 1 : Math.min(1, dt * 3));
     this.camera.lookAt(this.camLook);
     this.camFov = 55;
     if (t < 0.05) this.camera.fov = 55;
-    // Swirl of crystal energy, then the pet grows.
-    if (t > 0.4 && t < 4.2) {
-      for (let i = 0; i < 4; i++) {
-        const a = t * 6 + i * 1.57;
-        const r = 1.6 - clamp01((t - 0.4) / 3) * 0.8;
-        const q = p.clone().add(V(Math.cos(a) * r, 0.2 + ((t * 0.8 + i * 0.25) % 1) * 2.4, Math.sin(a) * r));
-        this.fx.emit(q.x, q.y, q.z, 0, 0.3, 0, { size: 0.12, life: 0.8, color: [0.6, 2.2, 3.2], attract: [p.x, p.y + 0.6, p.z, 1.2] });
+    // Crystal energy spirals around the pet.
+    if (t > 1.0 && t < 4.4) {
+      for (let i = 0; i < 5; i++) {
+        const a = t * 6 + i * 1.26;
+        const r = 2.2 - clamp01((t - 1) / 3.4) * 0.9;
+        const h = ((t * 0.7 + i * 0.2) % 1) * (1 + curH * 1.4);
+        const q = p.clone().add(V(Math.cos(a) * r, 0.1 + h, Math.sin(a) * r));
+        this.fx.emit(q.x, q.y, q.z, 0, 0.4, 0, { size: 0.12, life: 0.9, color: [0.6, 2.2, 3.2], attract: [p.x, p.y + curH * 0.5, p.z, 0.9] });
       }
     }
-    if (t > 0.4 && !this.grewSfx) { this.grewSfx = true; audio.riser(3.2, 0.35, 200, 1600); audio.chime(0, 0.25); }
-    const gk = ease.back(clamp01((t - 1.4) / 2.4));
-    me.pet.group.scale.setScalar(1 + (me.rideScale - 1) * gk);
-    if (t > 1.4 && t < 3.8) this.shake = Math.max(this.shake, 0.15);
-    if (t > 3.8 && !this.roared) {
+    if (t > 1.0 && !this.grewSfx) { this.grewSfx = true; audio.riser(3.2, 0.3, 200, 1600); audio.chime(0, 0.25); }
+    // Three growth pulses, each with a thud and a crack in the ground.
+    const pulses = [1.9, 2.75, 3.6];
+    const steps = [1, 1 + (me.rideScale - 1) * 0.3, 1 + (me.rideScale - 1) * 0.62, me.rideScale];
+    let scale = 1;
+    pulses.forEach((pt, i) => { if (t >= pt) scale = steps[i] + (steps[i + 1] - steps[i]) * ease.back(clamp01((t - pt) / 0.38)); });
+    me.pet.group.scale.setScalar(scale);
+    while (this.pulsed < 3 && t >= pulses[this.pulsed]) {
+      const i = this.pulsed++;
+      audio.boom(0.55 + i * 0.15, 42 - i * 4);
+      this.shake = Math.max(this.shake, 0.4 + i * 0.2);
+      const c = this.cracks[i];
+      c.material.opacity = 1;
+      c.scale.setScalar(2.4 + i * 1.6);
+      this.dust.burst(p, 16 + i * 8, { speed: 2.5 + i, size: 0.8, life: 1.2, grow: 2, drag: 2, color: [0.5, 0.42, 0.34], alpha: 0.35, radius: 1.5 + i });
+      this.fx.burst(p.clone().add(V(0, curH * 0.5, 0)), 50, { speed: 3, size: 0.1, life: 0.7, drag: 1.5, color: () => [0.6, 2.2, 3.2] });
+      me.pet.react();
+    }
+    this.cracks.forEach((c) => { c.material.opacity = Math.max(0, c.material.opacity - dt * 0.25); });
+    // Saddle and armour appear in a flash, then the roar.
+    if (t > 4.0 && !me.gear.visible) {
+      me.gear.visible = true;
+      this.fx.burst(p.clone().add(V(0, me.seatY, 0)), 120, { speed: 4, size: 0.1, life: 0.8, drag: 1.6, color: () => [3, 2.6, 1.6] });
+      audio.forge(2);
+      audio.sparkle(10, 0.3);
+    }
+    if (t > 4.2 && !this.roared) {
       this.roared = true;
-      audio.roar(me.petId, null, 0.8);
-      audio.boom(0.6, 50);
-      this.fx.burst(p.clone().add(V(0, 1, 0)), 120, { speed: 5, size: 0.1, life: 1, drag: 1.5, color: () => [0.8, 2.4, 3.4] });
-      this.dust.burst(p, 20, { speed: 3, size: 1, life: 1.4, grow: 2, drag: 2, color: [0.5, 0.42, 0.34], alpha: 0.35, radius: 2 });
-      this.shake = 0.6;
+      audio.roar(me.petId, null, 0.85);
+      this.shake = Math.max(this.shake, 0.5);
     }
     // The rider leaps onto its back.
-    if (t > 4.2) {
-      const k = clamp01((t - 4.2) / 0.8);
+    const seat = V(0, me.seatY - 0.92 * 0.92 + 0.05, -0.05);
+    const startP = V(1.8, 0, -0.8);
+    if (t > 4.5) {
+      const k = clamp01((t - 4.5) / 0.75);
       me.rider.setPose(k < 0.85 ? 'leap' : 'ride');
-      const from = V(1.6, 0, -0.6);
-      const to = V(0, me.seatY - 0.92 * 0.92 + 0.05, -0.05);
-      me.rider.group.position.lerpVectors(from, to, ease.out(k));
-      me.rider.group.position.y += Math.sin(k * Math.PI) * 1.4;
+      me.rider.group.position.lerpVectors(startP, seat, ease.out(k));
+      me.rider.group.position.y += Math.sin(k * Math.PI) * 1.3;
       if (k >= 1 && !this.landedSfx) { this.landedSfx = true; audio.whoosh(0.2); }
-    } else {
-      me.rider.group.position.set(1.6, 0, -0.6);
+    } else me.rider.group.position.copy(startP);
+    // The camera swings behind for the countdown.
+    if (t > 5.2) {
+      const k = ease.inOut(clamp01((t - 5.2) / 0.8));
+      const behind = p.clone().addScaledVector(f.t, -6.2).addScaledVector(f.up, 2.5);
+      this.camera.position.lerp(behind, k);
+      this.camera.lookAt(p.clone().addScaledVector(f.t, 7).addScaledVector(f.up, 1.2));
     }
-    if (t > 5.6) this.endGrow();
+    if (t > 6.0) this.endGrow();
   }
 
   updateCount(dt) {
@@ -727,9 +863,17 @@ export class RaceMode {
     const a = Math.min(1, dt * 6);
     this.camera.position.lerp(want, a);
     this.camLook.lerp(look, a);
-    this.camera.up.lerp(f.up, Math.min(1, dt * 2)).normalize();
+    this.camera.up.lerp(V(0, 1, 0).lerp(f.up, 0.4).normalize(), Math.min(1, dt * 2)).normalize();
     this.camera.lookAt(this.camLook);
     this.camFov = 68 + spd * 16 + (me.boosting ? 8 : 0);
+    const blur = clamp01((me.speed - 14) / 20) * 0.8 + (me.boosting ? 0.5 : 0) + (me.abilityT > 0 && (me.abilityKind === 'dash' || me.abilityKind === 'fly') ? 0.6 : 0);
+    const u = this.ctx.post.u;
+    u.uBlur.value += (blur * (this.ctx.settings().reduceFlashing ? 0.5 : 1) - u.uBlur.value) * Math.min(1, dt * 4);
+    // Glowing trail behind your pet while boosting.
+    if (me.boosting || (me.abilityT > 0 && me.abilityKind !== 'firetrail')) {
+      const tail = me.group.position.clone().addScaledVector(f.t, -me.box.max.z * me.rideScale * 0.9).addScaledVector(f.up, me.seatY * 0.6);
+      for (let i = 0; i < 3; i++) this.fx.emit(tail.x + (Math.random() - 0.5) * 0.6, tail.y + (Math.random() - 0.5) * 0.6, tail.z + (Math.random() - 0.5) * 0.6, 0, 0, 0, { size: 0.35, life: 0.5, color: me.boosting ? [0.5, 1.6, 3.0] : [2.4, 1.4, 0.6], grow: -0.6, alpha: 0.8 });
+    }
     // Speed streaks when going fast or boosting.
     const streak = me.boosting || (me.abilityT > 0 && (me.abilityKind === 'dash' || me.abilityKind === 'fly')) ? 6 : spd > 0.6 ? 2 : 0;
     for (let i = 0; i < streak; i++) {
