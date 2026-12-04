@@ -14,6 +14,7 @@ import { Particles, Debris } from './gfx/particles.js';
 import { featherSprite } from './gfx/textures.js';
 import { CAVE } from './world/caveBaked.js';
 import { setTextureScale } from './gfx/textures.js';
+import { setupTouch, isTouchDevice } from './ui/touch.js';
 import { QUALITY, QUALITY_ORDER } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
@@ -80,6 +81,7 @@ async function boot() {
   renderer.shadowMap.enabled = q.shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   input.init(canvas);
+  const touch = isTouchDevice();
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x020203);
@@ -416,7 +418,7 @@ async function boot() {
   bus.on('lock', (locked) => {
     if (!locked && mode === 'play' && !ui.isOpen && !input.fallback) openPanel('settings');
   });
-  bus.on('lockfail', () => ui.toast('Pointer lock is unavailable here: drag with the mouse to look around, or use the arrow keys.'));
+  bus.on('lockfail', () => !input.touch && ui.toast('Pointer lock is unavailable here: drag with the mouse to look around, or use the arrow keys.'));
   bus.on('click', (button) => {
     if (button !== 0) return;
     if (mode === 'roll') dice.skip();
@@ -574,6 +576,7 @@ async function boot() {
   progress(0.9, 'Preparing shaders');
   await nextFrame();
   try { await renderer.compileAsync(scene, camera); await renderer.compileAsync(overlay, camera); } catch (e) { console.warn(e); }
+  if (touch) setupTouch(() => mode);
   progress(1, 'Ready');
   document.getElementById('loading').classList.add('done');
   startAutosave();
@@ -590,7 +593,7 @@ async function boot() {
     ui.setHudVisible(true);
     setPlayable(true);
     input.lock();
-    if (!hadSave) setTimeout(() => ui.toast('Aim at a glowing crystal and hold the left mouse button to mine it.'), 800);
+    if (!hadSave) setTimeout(() => ui.toast(input.touch ? 'Drag to look, use the left stick to walk, aim at a glowing crystal and hold ⛏ to mine it.' : 'Aim at a glowing crystal and hold the left mouse button to mine it.'), 800);
   }, !hadSave);
 
   // ---------------------------------------------------------- main loop

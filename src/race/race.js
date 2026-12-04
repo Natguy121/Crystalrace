@@ -398,9 +398,11 @@ export class RaceMode {
     const tr = this.track;
     const racing = this.phase === 'race' || (this.phase === 'finish' && !r.me) || (r.finished && this.phase !== 'podium');
     if (r.me && this.phase === 'race' && !r.finished) {
-      r.throttle = input.down('KeyW') || input.down('ArrowUp') ? 1 : 0;
       r.braking = input.down('KeyS') || input.down('ArrowDown');
-      const st = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
+      // On touch screens the pet runs by itself; the stick steers.
+      r.throttle = input.down('KeyW') || input.down('ArrowUp') || (input.touch && !r.braking) ? 1 : 0;
+      let st = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
+      if (Math.abs(input.stick.x) > 0.1) st = input.stick.x;
       r.steer += (st - r.steer) * Math.min(1, dt * 8);
       r.boosting = (input.down('ShiftLeft') || input.down('ShiftRight')) && r.boost > 0;
     } else if (!r.me && racing) this.steerAI(r, dt);
@@ -847,7 +849,7 @@ export class RaceMode {
         this.phaseT = 0;
         this.lapMsgT = 1.0;
         // A good launch: holding W at the green gives a little kick.
-        if (input.down('KeyW') || input.down('ArrowUp')) { this.me.speed = this.me.top * 0.35; audio.whoosh(0.25); }
+        if (input.down('KeyW') || input.down('ArrowUp') || input.touch) { this.me.speed = this.me.top * 0.35; audio.whoosh(0.25); }
       }
     }
   }

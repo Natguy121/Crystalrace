@@ -50,14 +50,16 @@ export class FPSController {
       const tilt = (input.down('ArrowUp') ? 1 : 0) - (input.down('ArrowDown') ? 1 : 0);
       this.yaw += turn * dt * 2.2 * this.sensitivity;
       this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch + tilt * dt * 1.6 * this.sensitivity));
-      const fwd = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
-      const side = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
-      const sprint = input.down('ShiftLeft') || input.down('ShiftRight');
+      let fwd = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
+      let side = (input.down('KeyD') ? 1 : 0) - (input.down('KeyA') ? 1 : 0);
+      const st = input.stick, stickLen = Math.hypot(st.x, st.y);
+      if (stickLen > 0.15) { fwd = -st.y; side = st.x; }
+      const sprint = input.down('ShiftLeft') || input.down('ShiftRight') || stickLen > 0.95;
       const speed = sprint ? 7.2 : 4.3;
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       let wx = -sin * fwd + cos * side, wz = -cos * fwd - sin * side;
       const l = Math.hypot(wx, wz);
-      if (l > 0) { wx /= l; wz /= l; }
+      if (l > 1) { wx /= l; wz /= l; }
       const accel = this.onGround ? 14 : 3;
       this.vel.x += (wx * speed - this.vel.x) * Math.min(1, accel * dt);
       this.vel.z += (wz * speed - this.vel.z) * Math.min(1, accel * dt);

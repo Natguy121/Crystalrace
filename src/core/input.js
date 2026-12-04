@@ -9,6 +9,8 @@ export const input = {
   dy: 0,
   locked: false,
   fallback: false,
+  touch: false,
+  stick: { x: 0, y: 0 }, // touch move stick, -1..1 (y down is back)
   enabled: true,
   canvas: null,
   init(canvas) {
@@ -46,7 +48,7 @@ export const input = {
     });
   },
   lock() {
-    if (this.locked) return;
+    if (this.locked || this.touch) return;
     // A refusal (sandboxed frame, or no user gesture) switches on drag-to-look;
     // later clicks still try again, so a working lock takes over when it can.
     const fail = () => { if (!this.fallback) { this.fallback = true; bus.emit('lockfail'); } };

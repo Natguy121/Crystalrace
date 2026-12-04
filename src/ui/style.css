@@ -26,7 +26,7 @@ LAYOUT: HUD top-left, finds top-right, prompts bottom-centre, modal panels centr
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #050506; color: var(--ink); font: 16px/1.45 var(--font); }
 canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
-#ui { position: fixed; inset: 0; pointer-events: none; user-select: none; }
+#ui { position: fixed; inset: 0; z-index: 4; pointer-events: none; user-select: none; }
 #ui .interactive, #ui button, #ui input, #ui select, #ui .panel { pointer-events: auto; }
 button { font: inherit; }
 
@@ -269,3 +269,34 @@ input[type=range] { width: 200px; accent-color: var(--brass); }
 .start-quality { margin-top: 18px; }
 .menu-btn { position: absolute; top: 16px; right: 16px; z-index: 5; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: rgba(12,10,9,.72); color: #fff; font-size: 22px; cursor: pointer; pointer-events: auto; }
 .menu-btn:hover { background: rgba(40,30,22,.85); }
+
+/* ---------------------------------------------------------- touch */
+.touch-keys { display: none; }
+body.touch .touch-keys { display: grid; }
+body.touch .desk-keys, body.touch #hint { display: none !important; }
+body.touch, body.touch canvas#game { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+#touch { position: fixed; inset: 0; z-index: 3; pointer-events: none; touch-action: none; }
+#touch[data-mode="hidden"] { display: none; }
+#touch .t-look { position: absolute; inset: 0; pointer-events: auto; }
+#touch[data-mode="mine"] .t-race, #touch[data-mode="race"] .t-mine, #touch[data-mode="scene"] .t-btns, #touch[data-mode="scene"] .t-stick { display: none; }
+#touch .t-stick { position: absolute; left: calc(22px + env(safe-area-inset-left)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 136px; height: 136px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.06), rgba(255,255,255,.02)); border: 2px solid rgba(255,255,255,.18); pointer-events: auto; touch-action: none; }
+#touch .t-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(255,214,140,.55); box-shadow: 0 0 18px rgba(255,190,80,.4); }
+#touch .t-btns { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, 64px); gap: 10px; pointer-events: none; }
+#touch .t-btns button { pointer-events: auto; touch-action: none; width: 64px; height: 64px; border-radius: 50%; border: 1px solid rgba(255,255,255,.22); background: rgba(14,11,9,.6); color: #fff; font-size: 22px; line-height: 1; display: grid; place-items: center; padding: 0; }
+#touch .t-btns button small { display: block; font-size: 10px; color: rgba(255,255,255,.7); margin-top: 2px; }
+#touch .t-btns button.t-big { grid-column: span 2; width: 100%; height: 76px; border-radius: 38px; font-size: 28px; background: rgba(120,80,30,.55); }
+#touch .t-btns button.on { background: rgba(255,190,80,.55); transform: scale(.95); }
+#touch .t-mine { grid-template-areas: none; }
+body.touch .start { overflow-y: auto; place-items: start center; padding: 12px 0; }
+body.touch .start-card { margin: auto 0; }
+body.touch .race-hud kbd { display: none; }
+body.touch .race-hud .board { display: none; }
+body.touch .race-hud .speed { top: 14px; bottom: auto; right: 72px; }
+body.touch .race-hud .bars { top: 124px; bottom: auto; left: 12px; width: 170px; gap: 4px; font-size: 12px; }
+body.touch .race-hud .pos { font-size: 44px; }
+body.touch .race-hud .speed { font-size: 38px; }
+@media (max-width: 700px), (max-height: 500px) {
+  body.touch .hud { transform: scale(.7); transform-origin: top left; }
+  body.touch .start-card { transform: scale(.85); }
+}

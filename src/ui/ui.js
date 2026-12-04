@@ -557,7 +557,8 @@ export class UI {
     const el = h(`<div class="start" id="start"><div class="start-card">
       <h1>Crystal Mine</h1>
       <p class="tag">Mine crystals, roll your dice, reveal what's inside. Then race your pet for more.</p>
-      <div class="keys">
+      <div class="keys touch-keys"><div><b>Left stick</b> move</div><div><b>Drag</b> look</div><div><b>⛏ hold</b> mine</div><div><b>✋</b> use stations</div><div><b>Tap</b> skip and continue</div><div><b>☰</b> menu</div></div>
+      <div class="keys desk-keys">
         <div><kbd>WASD</kbd> <b>move</b></div><div><kbd>Mouse</kbd> <b>look</b></div>
         <div><kbd>Hold LMB</kbd> <b>mine</b></div><div><kbd>E</kbd> <b>interact</b></div>
         <div><kbd>Space</kbd> <b>jump</b> · <kbd>Shift</kbd> <b>sprint</b></div><div><kbd>I</kbd> <b>inventory</b> · <kbd>B</kbd> <b>book</b></div>
