@@ -15,7 +15,7 @@ import { featherSprite } from './gfx/textures.js';
 import { CAVE } from './world/caveBaked.js';
 import { setTextureScale } from './gfx/textures.js';
 import { setupTouch, isTouchDevice } from './ui/touch.js';
-import { QUALITY, QUALITY_ORDER } from './gfx/quality.js';
+import { QUALITY } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
 import { state, loadGame, saveGame, startAutosave, markDirty, addCoins, spendCoins } from './core/save.js';
@@ -47,29 +47,11 @@ const STATION_INFO = {
 };
 const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
-/** Graphics slider on the loading screen: lower loads and runs faster. Changing it reloads. */
-function setupLoadSlider() {
-  const box = document.getElementById('load-quality');
-  if (!box) return;
-  const input = box.querySelector('input');
-  const label = box.querySelector('b');
-  const idx = Math.max(0, QUALITY_ORDER.indexOf(state.settings.quality));
-  input.value = idx;
-  label.textContent = QUALITY[QUALITY_ORDER[idx]].label;
-  input.addEventListener('input', () => { label.textContent = QUALITY[QUALITY_ORDER[+input.value]].label; });
-  input.addEventListener('change', () => {
-    const k = QUALITY_ORDER[+input.value];
-    if (k === state.settings.quality) return;
-    state.settings.quality = k;
-    saveGame();
-    location.reload();
-  });
-}
-
 async function boot() {
   const hadSave = loadGame();
-  let q = QUALITY[state.settings.quality] || QUALITY.medium;
-  setupLoadSlider();
+  // Always load on the lightest settings so the game starts fast; it steps up
+  // to Medium once you enter the mine.
+  let q = QUALITY.low;
   setTextureScale(q.texScale);
   const canvas = document.getElementById('game');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -557,14 +539,16 @@ async function boot() {
     if (k === 'fov') { camera.fov = s.fov; camera.updateProjectionMatrix(); }
     if (k === 'volume') audio.setVolume(s.volume);
     if (k === 'music') audio.setMusicVolume(s.music);
-    if (k === 'quality') {
-      q = QUALITY[s.quality] || QUALITY.high;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
-      post.applyQuality(q);
-      for (const p of [sparks, smoke, feathers]) p.budget = q.particles;
-      resize();
-      ui.toast(`Graphics set to ${q.label}. Light counts and shadows update after a reload.`);
-    }
+  }
+
+  /** Step up from the loading preset to Medium: sharper image, bloom, depth of field, more particles. */
+  function upgradeGraphics() {
+    const m = QUALITY.medium;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, m.pixelRatio));
+    post.applyQuality(m);
+    for (const p of [sparks, smoke, feathers]) p.budget = m.particles;
+    Object.assign(q, { pixelRatio: m.pixelRatio, dof: m.dof, bloom: m.bloom, particles: m.particles, grain: m.grain });
+    resize();
   }
 
   const resize = () => {
@@ -599,6 +583,7 @@ async function boot() {
     audio.startAmbience();
     audio.setMusic('mine');
     mode = 'play';
+    upgradeGraphics();
     ui.setHudVisible(true);
     setPlayable(true);
     input.lock();
@@ -678,7 +663,7 @@ async function boot() {
       const fps = fpsFrames / fpsAcc;
       window.__fps = fps;
       slowSeconds = fps < 28 && mode === 'play' ? slowSeconds + 1 : 0;
-      if (slowSeconds >= 6 && !warned && state.settings.quality !== 'low') {
+      if (slowSeconds >= 6 && !warned && false) {
         warned = true;
         ui.toast('Running slowly? Lower the graphics preset in the menu (Esc).');
       }

@@ -483,7 +483,6 @@ export class UI {
     const s = state.settings;
     const tierOpts = ['<option value="-1">Off</option>', ...TIERS.map((t, i) => `<option value="${i}" ${s.autoSellBelow === i ? 'selected' : ''}>Below ${esc(t.name)}</option>`)].join('');
     this.body.innerHTML = `<div class="settings">
-      <div class="setrow"><span>Graphics<small>Lower loads and runs faster. Detail and shadows apply after reload</small></span><span class="qslide"><b id="q-label">${QUALITY[s.quality]?.label || 'Medium'}</b><input type="range" id="q" min="0" max="3" step="1" value="${Math.max(0, QUALITY_ORDER.indexOf(s.quality))}" aria-label="Graphics quality"></span></div>
       <div class="setrow"><span>Reduce flashing and shake<small>Tones down strobing, glitches and camera shake</small></span><input type="checkbox" class="switch" id="rf" ${s.reduceFlashing ? 'checked' : ''}></div>
       <div class="setrow"><span>Fast Roll<small>Shorter dice animation</small></span><input type="checkbox" class="switch" id="fr" ${s.fastRoll ? 'checked' : ''}></div>
       <div class="setrow"><span>Auto-sell<small>Never sells Shiny or Rainbow ores</small></span><select id="as">${tierOpts}</select></div>
@@ -499,8 +498,6 @@ export class UI {
     </div>`;
     const b = this.body;
     const set = (k, v) => { s[k] = v; markDirty(); bus.emit('settings', k); };
-    b.querySelector('#q').addEventListener('input', (e) => { b.querySelector('#q-label').textContent = QUALITY[QUALITY_ORDER[+e.target.value]].label; });
-    b.querySelector('#q').addEventListener('change', (e) => set('quality', QUALITY_ORDER[+e.target.value]));
     b.querySelector('#rf').addEventListener('change', (e) => set('reduceFlashing', e.target.checked));
     b.querySelector('#fr').addEventListener('change', (e) => set('fastRoll', e.target.checked));
     b.querySelector('#as').addEventListener('change', (e) => { set('autoSellBelow', +e.target.value); bus.emit('autosell:changed'); });
@@ -564,22 +561,9 @@ export class UI {
         <div><kbd>Space</kbd> <b>jump</b> · <kbd>Shift</kbd> <b>sprint</b></div><div><kbd>I</kbd> <b>inventory</b> · <kbd>B</kbd> <b>book</b></div>
       </div>
       <div class="btn-row"><button class="btn" id="play">${firstTime ? 'Enter the mine' : 'Continue'}</button></div>
-      <label class="load-quality start-quality"><span>Graphics: <b id="sq-label">${QUALITY[state.settings.quality]?.label || 'Medium'}</b></span>
-        <input type="range" id="sq" min="0" max="3" step="1" value="${Math.max(0, QUALITY_ORDER.indexOf(state.settings.quality))}" aria-label="Graphics quality">
-        <small><span>Faster loading</span><span>Better looking</span></small></label>
     </div></div>`);
     this.root.appendChild(el);
     el.querySelector('#play').addEventListener('click', () => { el.remove(); onPlay(); });
-    const sq = el.querySelector('#sq');
-    sq.addEventListener('input', () => { el.querySelector('#sq-label').textContent = QUALITY[QUALITY_ORDER[+sq.value]].label; });
-    sq.addEventListener('change', () => {
-      const k = QUALITY_ORDER[+sq.value];
-      if (k === state.settings.quality) return;
-      state.settings.quality = k;
-      saveGame();
-      el.querySelector('#sq-label').textContent = QUALITY[k].label + ' · reloading…';
-      setTimeout(() => location.reload(), 150);
-    });
   }
 
   // ---------------------------------------------------------- race HUD
