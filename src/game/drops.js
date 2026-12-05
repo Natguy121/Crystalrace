@@ -1,3 +1,4 @@
+import { rollTrait } from '../data/traits.js';
 // Drop rule. Luck = die1 × die2 × … × pickaxe power × pet multiplier.
 // Ores are checked from 70 down to 2; each succeeds with min(1, Luck / R) and
 // the first success wins. If none succeeds the player gets Stone. High luck
@@ -45,7 +46,8 @@ export function rollOutcome({ diceCount, power, petMult }, rng = Math.random) {
   const luck = computeLuck(dice, power, petMult);
   const ore = chooseOre(luck, rng);
   const variant = rollVariant(rng);
-  return { dice, luck, ore, variant, value: ore.sell * variant.mult, perfect: dice.every((d) => d === 6) };
+  const trait = rollTrait(rng);
+  return { dice, luck, ore, variant, trait, value: ore.sell * variant.mult * trait.mult, perfect: dice.every((d) => d === 6) };
 }
 
 /** Exact drop probabilities for a given luck value (used by the odds checker). */

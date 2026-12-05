@@ -19,6 +19,7 @@ import { account } from './net/account.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js';
 import { buildWorldDecor, applySurface } from './world/themes.js';
 import { rooms } from './net/rooms.js';
+import { TRAITS, NO_TRAIT, rollTrait } from './data/traits.js';
 import { Avatars } from './world/avatars.js';
 import { QUALITY } from './gfx/quality.js';
 import { input } from './core/input.js';
@@ -317,8 +318,8 @@ async function boot() {
     const firstTier = !state.tiersSeen[outcome.ore.tier];
     const tierIdx = TIER_INDEX[outcome.ore.tier];
     if (tierIdx >= TIER_INDEX.Rare) pet.react(tierIdx >= TIER_INDEX.Legendary ? 2 : 1);
-    if (rooms.room && tierIdx >= TIER_INDEX.Legendary) rooms.say(`found ${outcome.variant !== 'normal' ? outcome.variant + ' ' : ''}${outcome.ore.name} (${outcome.ore.tier})!`, true).catch(() => {});
-    await reveal.play({ ore: outcome.ore, variant: outcome.variant, luck: outcome.luck, value: outcome.value, origin: origin.clone(), firstTier, skippable: !firstTier || outcome.forced });
+    if (rooms.room && tierIdx >= TIER_INDEX.Legendary) rooms.say(`found ${outcome.trait?.name ? outcome.trait.name + ' ' : ''}${outcome.variant.id !== 'normal' ? outcome.variant.name + ' ' : ''}${outcome.ore.name} (${outcome.ore.tier})!`, true).catch(() => {});
+    await reveal.play({ ore: outcome.ore, variant: outcome.variant, trait: outcome.trait || NO_TRAIT, luck: outcome.luck, value: outcome.value, origin: origin.clone(), firstTier, skippable: !firstTier || outcome.forced });
     dice.clear();
     grant(outcome);
     viewmodel.visible = true;
@@ -329,7 +330,7 @@ async function boot() {
   }
   let rollLook = null;
 
-  function grant({ ore, variant, value, luck }) {
+  function grant({ ore, variant, value, luck, trait }) {
     const tierIdx = TIER_INDEX[ore.tier];
     state.totalMined++;
     const d = state.discovered[ore.id] || (state.discovered[ore.id] = { count: 0, firstAt: Date.now(), bestVariant: 'normal' });
@@ -354,6 +355,13 @@ async function boot() {
       const key = `${ore.id}:${variant.id}`;
       state.inventory[key] = (state.inventory[key] || 0) + 1;
       ui.toast(`${isNew ? 'New! ' : ''}<b>${variant.id !== 'normal' ? variant.name + ' ' : ''}${ore.name}</b> added to your bag`);
+      // A trait pays its extra value straight away; the ore in the bag sells at its normal price.
+      if (trait && trait.mult > 1) {
+        const bonus = value - ore.sell * variant.mult;
+        addCoins(bonus);
+        ui.toast(`<b style="color:${trait.color}">${trait.name}</b> trait bonus: <b class="gold">+${formatBig(bonus)}</b>`);
+        audio.coins(6);
+      }
     }
     markDirty();
     if (tierIdx >= TIER_INDEX.Epic || variant.id !== 'normal') saveGame();
@@ -447,7 +455,7 @@ async function boot() {
     ui.toast('Unlocked every pickaxe and pet');
     ui.refreshPanel();
   });
-  bus.on('dev:force', ({ tier, variant }) => {
+  bus.on('dev:force', ({ tier, variant, trait }) => {
     const t = TIERS[tier];
     const pool = ORES.filter((o) => o.tier === t.name);
     const ore = pool[Math.floor(Math.random() * pool.length)];
@@ -458,7 +466,8 @@ async function boot() {
     const v = VARIANTS[variant] || VARIANTS.normal;
     ui.closePanel(true);
     afterPanelClosed();
-    const o = { dice: dv, luck, ore, variant: v, value: ore.sell * v.mult, perfect: false, forced: true };
+    const tr = trait === 'random' || trait == null ? rollTrait() : TRAITS[trait] || NO_TRAIT;
+    const o = { dice: dv, luck, ore, variant: v, trait: tr, value: ore.sell * v.mult * tr.mult, perfect: false, forced: true };
     // Reveal from a point just ahead, as if a crystal had shattered there.
     const ahead = camera.position.clone().add(V(0, -0.2, -1.6).applyQuaternion(camera.quaternion));
     setTimeout(() => findOre(ahead, o), 60);

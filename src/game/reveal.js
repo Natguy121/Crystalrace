@@ -133,6 +133,7 @@ export class RevealDirector {
     this.phase = 'play';
     this.skipped = false;
     this.cardShown = false;
+    this.traitStarted = false;
     const tierIdx = TIER_INDEX[info.ore.tier];
     this.tierIdx = tierIdx;
     this.tier = TIERS[tierIdx];
@@ -194,22 +195,107 @@ export class RevealDirector {
   }
 
   finale() {
+    if (this.cardShown || this.traitStarted) return;
+    this.model.group.position.copy(this.P);
+    this.model.group.scale.setScalar(this.oreScale);
+    this.model.group.visible = true;
+    const trait = this.info.trait;
+    if (trait && trait.mult > 1) {
+      this.traitStarted = true;
+      this.phase = 'trait';
+      const dur = this.traitFlourish(trait.id);
+      this.at(this.t + dur, () => this.showCard());
+    } else this.showCard();
+  }
+
+  /** The end-of-reveal flourish for an ore trait. Returns its length in seconds. */
+  traitFlourish(id) {
+    const g = this.model.group;
+    const t0 = this.t;
+    const base = this.oreScale;
+    const col = new THREE.Color(this.info.trait.color);
+    const banner = (text) => this.ctx.ui.toast(`<b style="color:${this.info.trait.color};font-size:18px">${text}</b>`);
+    this.camLook.copy(this.P);
+    if (id === 'big') {
+      // Wobble, squash, then pop up to double size with a shockwave.
+      audio.riser(0.8, 0.3, 300, 1400);
+      this.during(t0, t0 + 0.8, (k, dt, t) => { const w = Math.sin(t * 40) * 0.08 * k; g.scale.set(base * (1 + w), base * (1 - w), base * (1 + w)); });
+      this.at(t0 + 0.8, () => { audio.boom(0.7, 50); this.shake(0.5); this.flash(this.info.trait.color, 0.3); this.ring({ color: this.info.trait.color, to: 3, dur: 0.6 }); this.burst(this.P, 80, { speed: 3, size: 0.07, life: 1.1, drag: 1.6, color: () => [col.r * 3, col.g * 3, col.b * 3] }); banner('BIG!'); });
+      this.during(t0 + 0.8, t0 + 1.5, (k) => { this.oreScale = base * (1 + 0.6 * ease.back(k)); g.scale.setScalar(this.oreScale); });
+      return 1.6;
+    }
+    if (id === 'huge') {
+      // Rumble, camera pulls way back, the ore grows in steps and slams down.
+      audio.rumble(2.2, 0.5);
+      const back = this.camPos.clone();
+      this.during(t0, t0 + 0.6, (k) => { this.camPos.copy(back).addScaledVector(this.fwd, -1.8 * ease.inOut(k)).add(V(0, 0.6 * k, 0)); this.shakeAmt = Math.max(this.shakeAmt, 0.25); });
+      for (let i = 0; i < 3; i++) {
+        this.at(t0 + 0.6 + i * 0.45, () => { audio.boom(0.6 + i * 0.15, 40 - i * 6); this.shake(0.5 + i * 0.25); this.ring({ pos: V(this.P.x, this.floorY + 0.05, this.P.z), color: this.info.trait.color, to: 2 + i * 1.5, dur: 0.6 }); });
+        this.during(t0 + 0.6 + i * 0.45, t0 + 0.95 + i * 0.45, (k) => { this.oreScale = base * (1 + (i + ease.back(k)) * 0.55); g.scale.setScalar(this.oreScale); });
+      }
+      this.at(t0 + 2.1, () => { this.flash(this.info.trait.color, 0.4); audio.shockwave(); this.burst(this.P, 160, { speed: 4.5, size: 0.09, life: 1.4, drag: 1.3, color: () => [col.r * 3, col.g * 3, col.b * 3] }); this.burst(V(this.P.x, this.floorY + 0.1, this.P.z), 80, { speed: 2, up: 2, size: 0.12, life: 1.5, gravity: 5, color: () => [0.5, 0.45, 0.4] }); banner('HUGE!!'); });
+      this.during(t0 + 2.1, t0 + 2.6, (k, dt, t) => { g.rotation.y += dt * 6 * (1 - k); });
+      return 2.8;
+    }
+    if (id === 'fire') {
+      // The ore ignites: flames swirl up around it, then it bursts into a fireball.
+      const fl = this.light('#ff6a20', 0, 10);
+      audio.roar?.('fire');
+      this.during(t0, t0 + 2.0, (k, dt, t) => {
+        fl.intensity = 10 + Math.sin(t * 30) * 3 + k * 10;
+        const n = Math.ceil(dt * 120);
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2, r = 0.25 + Math.random() * 0.25 * this.oreScale;
+          const p = V(this.P.x + Math.cos(a) * r, this.P.y - 0.3 + Math.random() * 0.2, this.P.z + Math.sin(a) * r);
+          this.ctx.sparks.emit?.(p.x, p.y, p.z, -Math.sin(a) * 0.8, 1.6 + Math.random() * 1.4, Math.cos(a) * 0.8, { size: 0.09 + Math.random() * 0.08, life: 0.7, color: Math.random() < 0.5 ? [4, 1.4, 0.2] : [4, 2.6, 0.5], drag: 1, gravity: -1.5 });
+        }
+        g.rotation.y += dt * (2 + k * 8);
+      });
+      this.at(t0 + 2.0, () => { audio.boom(0.9, 55); this.shake(0.7); this.flash('#ff7a2a', 0.4); this.ring({ color: '#ff8a30', to: 3.5, dur: 0.7, axis: 'view' }); this.burst(this.P, 200, { speed: 4, size: 0.1, life: 1.2, drag: 1.4, color: () => (Math.random() < 0.5 ? [4, 1.2, 0.2] : [4, 2.8, 0.6]) }); fl.intensity = 30; banner('🔥 FIRE! 🔥'); });
+      this.during(t0 + 2.0, t0 + 2.6, (k) => { fl.intensity = 30 * (1 - k) + 4; });
+      return 2.7;
+    }
+    if (id === 'glitch') {
+      // Reality stutters: the ore teleports around, the screen tears, then it snaps back.
+      audio.glitch(2.2);
+      const home = this.P.clone();
+      let next = 0;
+      this.during(t0, t0 + 2.2, (k, dt, t) => {
+        this.glitchAmt = Math.max(this.glitchAmt, 0.5 + 0.5 * Math.abs(Math.sin(t * 13)));
+        if (t > next) {
+          next = t + 0.06 + Math.random() * 0.12;
+          g.position.copy(home).add(V((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6));
+          const s = this.oreScale * (0.5 + Math.random() * 1.2);
+          g.scale.set(s * (0.6 + Math.random() * 0.8), s, s * (0.6 + Math.random() * 0.8));
+          g.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+          if (Math.random() < 0.3) { this.flash(Math.random() < 0.5 ? '#ff2a6a' : '#2affd0', 0.25); audio.typeBlips?.(2); }
+        }
+      });
+      this.at(t0 + 2.2, () => { g.position.copy(home); g.scale.setScalar(this.oreScale); g.rotation.set(0, 0, 0); this.glitchAmt = 1; this.flash('#40ff90', 0.35); this.shake(0.6); audio.boom(0.6, 70); this.burst(this.P, 120, { speed: 3.5, size: 0.06, life: 1, drag: 1.5, color: () => [[3, 0.3, 1], [0.3, 3, 2], [0.4, 1, 3]][Math.floor(Math.random() * 3)] }); banner('G̷L̸I̶T̵C̷H̸'); });
+      return 2.5;
+    }
+    return 0;
+  }
+
+  showCard() {
     if (this.cardShown) return;
     this.cardShown = true;
-    const { ore, variant, luck, value, firstTier, skippable } = this.info;
+    const { ore, variant, trait, luck, value, firstTier } = this.info;
     // Ore at the presentation point, full size, with the name in 3D letters.
     this.model.group.position.copy(this.P);
     this.model.group.scale.setScalar(this.oreScale);
     this.model.group.visible = true;
     const t = this.tier;
     const col = t.prismatic || t.shifting ? '#ffffff' : t.name === 'Secret' ? t.accent : t.color;
-    this.nameText = makeText3D(ore.name, { color: col, edge: new THREE.Color(col).multiplyScalar(0.25).getStyle(), height: ore.name.length > 18 ? 0.17 : 0.22 });
-    this.nameText.group.position.copy(this.P).add(V(0, 0.52, 0));
+    const shown = trait && trait.mult > 1 ? `${trait.name} ${ore.name}` : ore.name;
+    this.nameText = makeText3D(shown, { color: col, edge: new THREE.Color(col).multiplyScalar(0.25).getStyle(), height: shown.length > 18 ? 0.17 : 0.22 });
+    this.nameLift = 0.52 + (this.oreScale - 1) * 0.45;
+    this.nameText.group.position.copy(this.P).add(V(0, this.nameLift, 0));
     this.nameText.group.lookAt(this.ctx.camera.position.clone().setY(this.nameText.group.position.y));
     this.nameText.group.scale.setScalar(0.001);
     this.add(this.nameText.group);
     this.nameIn = 0;
-    this.ctx.ui.revealCard({ ore, variant, luck, value, firstTier, skippable: true });
+    this.ctx.ui.revealCard({ ore, variant, trait, luck, value, firstTier, skippable: true });
     this.phase = 'card';
     this.cardAt = this.t;
     this.tierLight.intensity = Math.max(this.tierLight.intensity, 6);
@@ -251,7 +337,7 @@ export class RevealDirector {
     if (this.nameText) {
       this.nameIn = Math.min(1, this.nameIn + dt * 2.5);
       this.nameText.group.scale.setScalar(ease.back(this.nameIn));
-      this.nameText.group.position.y = this.P.y + 0.52 + Math.sin(this.t * 1.5) * 0.02;
+      this.nameText.group.position.y = this.P.y + this.nameLift + Math.sin(this.t * 1.5) * 0.02;
     }
     if (this.phase === 'card') {
       this.model.group.position.y = this.P.y + Math.sin(this.t * 1.8) * 0.04;

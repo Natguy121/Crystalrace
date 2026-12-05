@@ -199,14 +199,15 @@ export class UI {
   rollEnd() { this.$('roll-slot').innerHTML = ''; }
 
   // ------------------------------------------------------- reveal card
-  revealCard({ ore, variant, luck, value, firstTier, skippable }) {
+  revealCard({ ore, variant, trait, luck, value, firstTier, skippable }) {
     const t = tierOf(ore.tier);
     const c = t.color === '#3a1458' ? t.accent : t.prismatic || t.shifting ? '#ffffff' : t.color;
-    const vb = variant.id !== 'normal' ? `<div class="variant ${variant.id}">${variant.name} ×${variant.mult}</div>` : '';
+    const vb = (variant.id !== 'normal' ? `<div class="variant ${variant.id}">${variant.name} ×${variant.mult}</div> ` : '')
+      + (trait && trait.mult > 1 ? `<div class="variant" style="background:${trait.bg};color:#111">${trait.name} ×${trait.mult}</div>` : '');
     this.$('card-slot').innerHTML = `
       <div class="reveal-card" style="--c:${c}">
         <div class="tier">${esc(ore.tier)}${firstTier ? ' · first find of this tier' : ''}</div>
-        <div class="name">${esc(ore.name)}</div>
+        <div class="name">${trait && trait.mult > 1 ? esc(trait.name) + ' ' : ''}${esc(ore.name)}</div>
         ${vb}
         <div class="stats">
           <div><small>Rarity</small><b>1 in ${formatBig(ore.rarity)}</b></div>
@@ -687,6 +688,7 @@ export class UI {
       <div class="row"><input type="text" id="dc" value="1T" aria-label="Coins to give" style="width:140px"><button class="btn-ghost" id="give">Give coins</button><button class="btn-ghost" id="unlock">Unlock all pickaxes and pets</button></div>
       <div class="row"><select id="ft">${TIERS.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}</select>
         <select id="fv"><option value="normal">Normal</option><option value="shiny">Shiny</option><option value="rainbow">Rainbow</option></select>
+        <select id="ftr"><option value="random">Random trait</option><option value="none">No trait</option><option value="big">Big</option><option value="huge">Huge</option><option value="fire">Fire</option><option value="glitch">Glitch</option></select>
         <button class="btn-ghost" id="force">Force this tier's reveal</button></div>
       <div class="row"><button class="btn-ghost" id="sim">Simulate 100,000 rolls</button><span style="color:var(--muted)">with ${esc(pick.name)} (${pick.dice}d6 ${formatMult(pick.power)}) and ${pet ? esc(pet.name) + ' ' + formatMult(pet.luck) : 'no pet'}</span></div>
       <pre id="simout">Run a simulation to compare observed drops with the exact expected odds.</pre>
@@ -694,7 +696,7 @@ export class UI {
     const b = this.body;
     b.querySelector('#give').addEventListener('click', () => { const v = parseBig(b.querySelector('#dc').value); if (Number.isFinite(v)) bus.emit('dev:coins', v); });
     b.querySelector('#unlock').addEventListener('click', () => bus.emit('dev:unlock'));
-    b.querySelector('#force').addEventListener('click', () => bus.emit('dev:force', { tier: +b.querySelector('#ft').value, variant: b.querySelector('#fv').value }));
+    b.querySelector('#force').addEventListener('click', () => bus.emit('dev:force', { tier: +b.querySelector('#ft').value, variant: b.querySelector('#fv').value, trait: b.querySelector('#ftr').value }));
     b.querySelector('#sim').addEventListener('click', () => {
       const out = b.querySelector('#simout');
       out.textContent = 'Simulating…';
