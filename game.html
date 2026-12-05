@@ -18,5 +18,20 @@
     </div>
   </div>
   <script type="module" src="./src/main.js"></script>
+  <script>
+    // Shows loading problems on screen (useful on phones without dev tools).
+    (function () {
+      var show = function (msg) {
+        var n = document.getElementById('load-note');
+        if (n && !document.getElementById('loading').classList.contains('done')) { n.textContent = msg; n.style.color = '#ff9a7a'; }
+      };
+      window.addEventListener('error', function (e) { show('Error: ' + (e.message || (e.target && (e.target.src || e.target.href)) || 'a file failed to load')); }, true);
+      window.addEventListener('unhandledrejection', function (e) { show('Error: ' + (e.reason && e.reason.message || e.reason)); });
+      setTimeout(function () {
+        var f = document.getElementById('load-fill');
+        if (f && !f.style.width) show('Still waiting for the game files. Check your connection, then reload the page.');
+      }, 15000);
+    })();
+  </script>
 </body>
 </html>
