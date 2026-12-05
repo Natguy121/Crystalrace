@@ -351,24 +351,33 @@ if (uWire > 0.0) {
 // --------------------------------------------------------- baked mesh
 /** Unpack the cave mesh baked at build time (scripts/bake-cave.mjs). */
 export function bakedCaveGeometry(baked) {
-  const bytes = (s) => { const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
-  const P = new Uint16Array(bytes(baked.pos)), N = new Int8Array(bytes(baked.nor)), A = new Uint8Array(bytes(baked.ao));
+  const bytes = (str) => { const bin = atob(str); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  const P = new Uint16Array(bytes(baked.pos).buffer), A = bytes(baked.ao);
   const n = baked.count;
-  const positions = new Float32Array(n * 3), normals = new Float32Array(n * 3), ao = new Float32Array(n);
+  const positions = new Float32Array(n * 3), ao = new Float32Array(n);
   const { min, max } = baked;
+  const acc = [0, 0, 0];
   for (let i = 0; i < n; i++) {
     for (let a = 0; a < 3; a++) {
-      positions[i * 3 + a] = min[a] + (P[i * 3 + a] / 65535) * (max[a] - min[a]);
-      normals[i * 3 + a] = N[i * 3 + a] / 127;
+      acc[a] = (acc[a] + P[i * 3 + a]) & 0xffff;
+      positions[i * 3 + a] = min[a] + (acc[a] / 65535) * (max[a] - min[a]);
     }
     ao[i] = A[i] / 255;
   }
+  const ib = bytes(baked.idx);
+  const idx = n > 65535 ? new Uint32Array(baked.tris * 3) : new Uint16Array(baked.tris * 3);
+  let p = 0, last = 0;
+  for (let k = 0; k < idx.length; k++) {
+    let z = 0, shift = 0, b;
+    do { b = ib[p++]; z |= (b & 0x7f) << shift; shift += 7; } while (b & 0x80);
+    last += (z & 1) ? -((z + 1) >>> 1) : (z >>> 1);
+    idx[k] = last;
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   geo.setAttribute('ao', new THREE.BufferAttribute(ao, 1));
-  const idx = baked.wide ? new Uint32Array(bytes(baked.idx)) : new Uint16Array(bytes(baked.idx));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
   return geo;

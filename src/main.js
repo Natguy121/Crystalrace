@@ -30,7 +30,6 @@ import { DiceRoller } from './game/dice.js';
 import { Mining, makeShardGeometry, makeShardMaterial } from './game/mining.js';
 import { RevealDirector } from './game/reveal.js';
 import { ForgeScene } from './game/forge.js';
-import { RaceMode } from './race/race.js';
 import { UI } from './ui/ui.js';
 import { audio } from './audio/audio.js';
 
@@ -212,7 +211,16 @@ async function boot() {
     onShatter: (c, center) => findOre(center),
   });
 
-  const race = new RaceMode({ renderer, scene, camera, post, ui, sparks, smoke, quality: q, settings, player, pet, setWorldVisible, petId: () => state.pet });
+  // The race code downloads the first time you race.
+  let race = null;
+  const loadRace = async () => {
+    if (!race) {
+      const { RaceMode } = await import('./race/race.js');
+      race = new RaceMode({ renderer, scene, camera, post, ui, sparks, smoke, quality: q, settings, player, pet, setWorldVisible, petId: () => state.pet });
+      race.resize?.(window.innerWidth, window.innerHeight);
+    }
+    return race;
+  };
 
   function setPlayable(on) {
     player.active = on;
@@ -507,6 +515,7 @@ async function boot() {
   }
 
   async function startRace(league) {
+    if (!race) { ui.toast('Loading the race track…'); await loadRace(); }
     mode = 'race';
     setPlayable(false);
     viewmodel.visible = false;
@@ -566,7 +575,7 @@ async function boot() {
     post.setSize(w, h);
     for (const p of [sparks, smoke, feathers]) p.setViewportHeight(h * renderer.getPixelRatio());
     dust.mat.uniforms.uScale.value = h * 0.5 * renderer.getPixelRatio();
-    race.resize?.(w, h);
+    race?.resize?.(w, h);
   };
   window.addEventListener('resize', resize);
   resize();
@@ -602,7 +611,7 @@ async function boot() {
   let time = 0;
   const tmp = new THREE.Vector3();
   let fpsAcc = 0, fpsFrames = 0, slowSeconds = 0, warned = false;
-  window.__game = { scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, race, pet, ui, state, findOre, bus, get mode() { return mode; } };
+  window.__game = { scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, get race() { return race; }, pet, ui, state, findOre, bus, get mode() { return mode; } };
 
   renderer.setAnimationLoop(() => {
     clock.update();
