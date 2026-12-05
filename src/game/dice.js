@@ -140,7 +140,7 @@ export class DiceRoller {
     this.nextEventAt = 0;
     this.evIdx = 0;
     this.active = true;
-    this.speed = fast ? 6 : 1;
+    this.speed = fast ? 4 : 0.8; // a little slow-motion so the throw reads
     this.perfect = values.every((v) => v === 6);
     return new Promise((res) => { this.resolve = res; });
   }
@@ -160,12 +160,12 @@ export class DiceRoller {
     for (let i = this.sprites.length - 1; i >= 0; i--) {
       const s = this.sprites[i];
       s.t += dt * (this.speed > 1 ? 2 : 1);
-      const k = Math.min(1, s.t / 0.32);
+      const k = Math.min(1, s.t / 0.55);
       s.sprite.position.copy(s.from).lerp(s.to, k * k);
       s.sprite.position.y += Math.sin(k * Math.PI) * 0.25;
       s.sprite.scale.setScalar(0.22 + k * 0.1);
       s.sprite.material.opacity = 1 - Math.max(0, (k - 0.75) / 0.25);
-      if (s.t > 0.32) { this.scene.remove(s.sprite); s.sprite.material.map.dispose(); s.sprite.material.dispose(); this.sprites.splice(i, 1); }
+      if (s.t > 0.55) { this.scene.remove(s.sprite); s.sprite.material.map.dispose(); s.sprite.material.dispose(); this.sprites.splice(i, 1); }
     }
     if (!this.active) {
       this.light.intensity = Math.max(0, this.light.intensity - dt * 20);
@@ -189,12 +189,12 @@ export class DiceRoller {
       while (this.slamIdx < this.order.length) {
         const i = this.order[this.slamIdx];
         const stopAt = this.sim.stopFrame[i] / HZ;
-        const minGap = this.slamIdx * 0.07;
+        const minGap = this.slamIdx * 0.35;
         if (this.t < Math.max(stopAt, minGap)) break;
         this.slamDie(i, camera);
         this.slamIdx++;
       }
-      if (this.slamIdx >= this.order.length) { this.phase = 'pick'; this.wait = 0.14; }
+      if (this.slamIdx >= this.order.length) { this.phase = 'pick'; this.wait = 0.6; }
     } else {
       this.wait -= sdt;
       if (this.wait > 0) return;
@@ -202,14 +202,14 @@ export class DiceRoller {
         this.product *= this.pickPower;
         audio.slam(this.values.length + 2, false);
         this.onEvent('pick', { power: this.pickPower, product: this.product });
-        this.phase = 'pet'; this.wait = this.petMult > 1 ? 0.2 : 0.05;
+        this.phase = 'pet'; this.wait = this.petMult > 1 ? 0.7 : 0.2;
       } else if (this.phase === 'pet') {
         if (this.petMult > 1) {
           this.product *= this.petMult;
           audio.slam(this.values.length + 5, true);
           this.onEvent('pet', { mult: this.petMult, product: this.product });
         }
-        this.phase = 'total'; this.wait = 0.12;
+        this.phase = 'total'; this.wait = 0.5;
       } else if (this.phase === 'total') {
         this.onEvent('total', { luck: this.product });
         if (this.perfect) {
@@ -221,7 +221,7 @@ export class DiceRoller {
           this.light.intensity = 7;
           this.dice.forEach((d) => { d.mesh.material.forEach((m) => m.dispose()); d.mesh.material = dieMaterials(true); });
         }
-        this.phase = 'end'; this.wait = this.perfect ? 0.55 : 0.18;
+        this.phase = 'end'; this.wait = this.perfect ? 1.2 : 0.7;
       } else if (this.phase === 'end') {
         this.active = false;
         this.onEvent('done', { luck: this.product });
