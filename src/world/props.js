@@ -82,9 +82,9 @@ export class Lantern {
     this.shaft.position.y = -1.6 - 0.12;
     this.group.add(this.shaft);
     this.light = null;
-    this.base = 30;
+    this.base = 50;
     if (light) {
-      this.light = new THREE.PointLight(0xffa860, this.base, 30, 1.6);
+      this.light = new THREE.PointLight(0xffa860, this.base, 42, 1.4);
       this.light.position.y = -0.02;
       if (shadow) {
         this.light.castShadow = true;

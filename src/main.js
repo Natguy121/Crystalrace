@@ -45,9 +45,10 @@ const STATION_INFO = {
   forge: { panel: 'pickaxes', title: 'Pickaxe Forge', label: 'Pickaxe Forge' },
   pets: { panel: 'pets', title: 'Pet Shop', label: 'Pet Shop' },
   book: { panel: 'book', title: 'Collection Book', label: 'Collection Book' },
+  gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
@@ -60,7 +61,7 @@ async function boot() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.3;
+  renderer.toneMappingExposure = 1.7;
   renderer.shadowMap.enabled = q.shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   input.init(canvas);
@@ -68,7 +69,7 @@ async function boot() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x020203);
-  scene.fog = new THREE.FogExp2(0x030304, 0.028);
+  scene.fog = new THREE.FogExp2(0x0a0b0e, 0.016);
   const camera = new THREE.PerspectiveCamera(state.settings.fov, window.innerWidth / window.innerHeight, 0.03, 300);
   const overlay = new THREE.Scene();
 
@@ -87,7 +88,7 @@ async function boot() {
   await nextFrame();
   const props = buildProps(scene, q);
   const hub = buildHub(scene, props);
-  const hemi = new THREE.HemisphereLight(0x50607e, 0x1c140e, 0.7);
+  const hemi = new THREE.HemisphereLight(0x8090b0, 0x3a2c20, 1.6);
   scene.add(hemi);
 
   // Each world tints the rock, fog and sky light.
@@ -180,7 +181,7 @@ async function boot() {
     dust.points.visible = v;
     pet.setVisible(v);
     dice.group.visible = v;
-    scene.fog.density = v ? 0.028 : 0;
+    scene.fog.density = v ? 0.016 : 0;
     headlamp.visible = v;
   };
   const setPropsVisible = (v) => {

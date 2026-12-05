@@ -2,7 +2,7 @@
 // recent finds, and the panels (inventory, collection book, shops, race
 // leagues, settings, developer tools).
 import * as THREE from 'three';
-import { state, resetGame, markDirty, saveGame } from '../core/save.js';
+import { state, resetGame, markDirty, saveGame, addCoins, spendCoins } from '../core/save.js';
 import { account, authMessage } from '../net/account.js';
 import { worldIndex, worldMult, worldOf } from '../data/worlds.js';
 import { bus } from '../core/events.js';
@@ -241,12 +241,59 @@ export class UI {
       pickaxes: () => this.renderPickShop(),
       pets: () => this.renderPetShop(),
       race: () => this.renderRace(),
+      gamble: () => this.renderGamble(),
       settings: () => this.renderSettings(),
       dev: () => this.renderDev(),
       results: () => this.renderResults(opts.results),
     }[name];
     fn();
     bus.emit('panel', name);
+  }
+
+  renderGamble() {
+    const SYM = ['🍒', '🍋', '🔔', '💎', '7️⃣'];
+    const W = [34, 28, 20, 12, 6];
+    const pick = () => { let r = Math.random() * 100; for (let i = 0; i < 5; i++) { if ((r -= W[i]) < 0) return i; } return 0; };
+    this.body.innerHTML = `<div style="text-align:center">
+      <div id="g-reels" style="font-size:56px;letter-spacing:18px;margin:12px 0;padding:12px;background:#120a0a;border:3px solid #ffc040;border-radius:12px">🍒🔔💎</div>
+      <div id="g-msg" style="min-height:24px;margin-bottom:10px;color:var(--muted)">Pay: two match ×1.5 · three match ×5 · three 💎 ×10 · three 7️⃣ ×25</div>
+      <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:10px">
+        ${[['10%', 0.1], ['25%', 0.25], ['50%', 0.5], ['All', 1]].map(([l, f]) => `<button class="btn" data-f="${f}">${l}</button>`).join('')}
+      </div>
+      <div style="display:flex;gap:6px;justify-content:center"><input id="g-bet" style="width:160px" placeholder="Bet amount"><button class="btn" id="g-spin">🎰 Spin</button></div></div>`;
+    const bet = this.body.querySelector('#g-bet');
+    const msg = this.body.querySelector('#g-msg');
+    const reels = this.body.querySelector('#g-reels');
+    const spinBtn = this.body.querySelector('#g-spin');
+    bet.value = formatBig(Math.floor(state.coins * 0.1));
+    this.body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { bet.value = formatBig(Math.floor(state.coins * +b.dataset.f)); }));
+    spinBtn.addEventListener('click', () => {
+      if (this.spinning) return;
+      let amt = Math.floor(parseBig(bet.value) || 0);
+      if (!(amt > 0)) { msg.textContent = 'Enter a bet.'; return; }
+      if (!spendCoins(amt)) { msg.textContent = 'Not enough coins.'; return; }
+      this.spinning = true; spinBtn.disabled = true;
+      this.panel.querySelector('#p-coins').textContent = formatBig(state.coins);
+      const res = [pick(), pick(), pick()];
+      let n = 0;
+      const iv = setInterval(() => {
+        n++;
+        const stop = Math.floor(n / 8);
+        reels.textContent = res.map((r, i) => (i < stop ? SYM[r] : SYM[(Math.random() * 5) | 0])).join('');
+        audio.ui('open');
+        if (n >= 24) {
+          clearInterval(iv);
+          reels.textContent = res.map((r) => SYM[r]).join('');
+          let mult = 0;
+          if (res[0] === res[1] && res[1] === res[2]) mult = res[0] === 4 ? 25 : res[0] === 3 ? 10 : 5;
+          else if (res[0] === res[1] || res[1] === res[2] || res[0] === res[2]) mult = 1.5;
+          if (mult) { const win = Math.floor(amt * mult); addCoins(win); msg.innerHTML = `<b style="color:#ffd060">You win ${formatBig(win)}! (×${mult})</b>`; }
+          else msg.textContent = `You lost ${formatBig(amt)}.`;
+          this.panel && (this.panel.querySelector('#p-coins').textContent = formatBig(state.coins));
+          this.spinning = false; spinBtn.disabled = false;
+        }
+      }, 70);
+    });
   }
 
   refreshPanel() {

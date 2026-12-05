@@ -12,6 +12,7 @@ export const STATIONS = {
   pets: { name: 'Pet Shop', x: 12.5, z: -7, face: -0.75 },
   book: { name: 'Collection Book', x: 0, z: -14, face: 0 },
   gate: { name: 'Race Track', x: 0, z: 17.2, face: Math.PI },
+  gamble: { name: 'Gamble Machine', x: 9, z: 8, face: -2.3 },
 };
 
 function sign(text, w = 2.2) {
@@ -186,6 +187,48 @@ export function buildHub(scene, { addLantern }) {
     g.add(bl);
     g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     animated.push((t) => { glow.material.opacity = 0.45 + 0.15 * Math.sin(t * 1.6); });
+    colliders.push({ x: s.x, z: s.z, r: 1.0 });
+  }
+
+  // ---------------------------------------------------- the gamble machine
+  {
+    const s = STATIONS.gamble;
+    const g = placeOnFloor(new THREE.Group(), s.x, s.z);
+    g.rotation.y = s.face;
+    scene.add(g);
+    const red = new THREE.MeshStandardMaterial({ color: 0xb01828, roughness: 0.35, metalness: 0.4 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc040, roughness: 0.3, metalness: 0.9, emissive: 0x402000, emissiveIntensity: 0.4 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.0, 0.9), red);
+    body.position.y = 1.0;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.9, 16, 1, false, 0, Math.PI), gold);
+    top.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    top.position.y = 2.0;
+    const screenMat = new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xfff0c0, emissiveIntensity: 0.9 });
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.5), screenMat);
+    scr.position.set(0, 1.35, 0.46);
+    const reelMat = new THREE.MeshStandardMaterial({ map: textTexture('7  💎  7', { w: 512, h: 160, font: 'bold 96px sans-serif', color: '#d01020', stroke: '#300' }), transparent: true, emissive: 0x401010, emissiveIntensity: 0.3 });
+    const reels = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.42), reelMat);
+    reels.position.set(0, 1.35, 0.465);
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.15, 0.4), gold);
+    tray.position.set(0, 0.55, 0.55);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 8), gold);
+    arm.position.set(0.8, 1.55, 0);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), red);
+    knob.position.set(0.8, 2.0, 0);
+    const lbl = sign('GAMBLE', 1.6);
+    lbl.position.set(0, 2.75, 0);
+    g.add(body, top, scr, reels, tray, arm, knob, lbl);
+    const bulbs = [];
+    for (let i = 0; i < 8; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffee88 }));
+      b.position.set(-0.6 + i * 0.17, 1.75, 0.46);
+      g.add(b); bulbs.push(b);
+    }
+    const gl = new THREE.PointLight(0xff5080, 4, 7, 2);
+    gl.position.set(0, 2.2, 1.0);
+    g.add(gl);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    animated.push((t) => { bulbs.forEach((b, i) => b.material.color.setHex(((t * 6 | 0) + i) % 2 ? 0xffee88 : 0xff3060)); });
     colliders.push({ x: s.x, z: s.z, r: 1.0 });
   }
 
