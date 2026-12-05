@@ -17,6 +17,7 @@ import { setTextureScale } from './gfx/textures.js';
 import { setupTouch, isTouchDevice } from './ui/touch.js';
 import { account } from './net/account.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js';
+import { buildWorldDecor, applySurface } from './world/themes.js';
 import { QUALITY } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
@@ -94,6 +95,8 @@ async function boot() {
 
   // Each world has its own rock, fog, light, lantern and dust colours.
   let worldNow = -1;
+  let worldDecor = null;
+  let worldVisible = true;
   let unlockedNow = unlockedWorld(state);
   let worldFog = 0.016;
   const applyWorld = (announce) => {
@@ -109,6 +112,10 @@ async function boot() {
     if (i === worldNow) return;
     const w = worldOf(i);
     rockMat.color.setHex(w.rock);
+    applySurface(rockMat, Math.min(i, 3));
+    worldDecor?.dispose();
+    worldDecor = buildWorldDecor(scene, Math.min(i, 3), { avoid: Object.values(STATIONS).map((st) => ({ x: st.x, z: st.z, r: 4 })).concat([{ x: 0, z: -3, r: 3 }]), density: q.particles >= 0.7 ? 1 : 0.7 });
+    worldDecor.group.visible = worldVisible;
     scene.fog.color.setHex(w.fog);
     scene.background.setHex(w.fog);
     worldFog = w.fogDensity;
@@ -197,10 +204,10 @@ async function boot() {
   // Everything that belongs to the mine, so reveals can hide it.
   const fxObjects = new Set([sparks.points, smoke.points, feathers.points, dice.group]);
   const worldObjects = scene.children.filter((o) => !fxObjects.has(o) && o !== headlamp && o !== headlamp.target);
-  let worldVisible = true;
   const setWorldVisible = (v) => {
     worldVisible = v;
     for (const o of worldObjects) o.visible = v;
+    if (worldDecor) worldDecor.group.visible = v;
     crystals.crystals.forEach((c) => { c.group.visible = v; });
     dust.points.visible = v;
     pet.setVisible(v);
@@ -685,6 +692,7 @@ async function boot() {
 
     // World.
     for (const l of props.lanterns) l.update(time);
+    worldDecor?.update(time);
     for (const a of hub.animated) a(time);
     crystals.update(dt, player.pos, (c) => { audio.chime(-12 + Math.random() * 6, 0.08); smoke.burst(c.center, 6, { speed: 0.4, size: 0.25, life: 1, grow: 1.5, color: [0.5, 0.48, 0.46], alpha: 0.25 }); });
     tickCrystalMaterials(time);

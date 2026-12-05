@@ -291,6 +291,8 @@ export function makeRockMaterial({ scale = 0.22, palette = 'cave', tint = new TH
   mat.userData.uniforms = {
     tAlb: { value: maps.map }, tNrm: { value: maps.normalMap }, tOrm: { value: maps.ormMap },
     uScale: { value: scale }, uWetBias: { value: wetBias }, uTime: { value: 0 }, uWire: { value: 0 }, uUnmake: { value: 0 },
+    // World themes: ice/obsidian surface, snow/moss on top faces, glowing veins.
+    uIce: { value: 0 }, uIceCol: { value: new THREE.Color(1, 1, 1) }, uCover: { value: 0 }, uCoverCol: { value: new THREE.Color(1, 1, 1) }, uVein: { value: 0 }, uVeinCol: { value: new THREE.Color(1, 0.4, 0.1) },
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, mat.userData.uniforms);
@@ -302,6 +304,8 @@ export function makeRockMaterial({ scale = 0.22, palette = 'cave', tint = new TH
       .replace('#include <common>', `#include <common>
 uniform sampler2D tAlb; uniform sampler2D tNrm; uniform sampler2D tOrm;
 uniform float uScale; uniform float uWetBias; uniform float uTime; uniform float uWire;
+uniform float uIce; uniform vec3 uIceCol; uniform float uCover; uniform vec3 uCoverCol; uniform float uVein; uniform vec3 uVeinCol;
+float topCover;
 varying float vAo; varying vec3 vWPos; varying vec3 vWNrm;
 vec3 triW; vec2 tuvX; vec2 tuvY; vec2 tuvZ;
 vec4 tri(sampler2D t){ return texture2D(t,tuvX)*triW.x + texture2D(t,tuvY)*triW.y + texture2D(t,tuvZ)*triW.z; }
@@ -316,8 +320,12 @@ float strata = sin(vWPos.y * 1.7 + sin(vWPos.x * 0.11) * 1.3) * 0.5 + 0.5;
 vec3 strataTint = mix(vec3(0.92, 0.88, 0.84), vec3(1.08, 1.0, 0.9), strata);
 float wet = clamp(orm.b + uWetBias + (wn.y > 0.6 ? 0.15 : 0.0) - smoothstep(0.0, 6.0, vWPos.y) * 0.25, 0.0, 1.0);
 diffuseColor.rgb *= alb.rgb * strataTint * mix(1.0, 0.62, wet);
+diffuseColor.rgb = mix(diffuseColor.rgb, uIceCol * (0.7 + 0.6 * alb.r), uIce);
+topCover = smoothstep(0.3, 0.75, wn.y + (alb.g - 0.5) * 0.8) * uCover;
+diffuseColor.rgb = mix(diffuseColor.rgb, uCoverCol * (0.8 + 0.4 * alb.g), topCover);
 `)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * clamp(orm.g * mix(1.0, 0.45, wet), 0.06, 1.0);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * clamp(orm.g * mix(1.0, 0.45, wet), 0.06, 1.0);
+roughnessFactor = mix(roughnessFactor, 0.14, uIce * (1.0 - topCover));`)
       .replace('#include <normal_fragment_maps>', `
 {
   vec3 nX = texture2D(tNrm, tuvX).xyz * 2.0 - 1.0;
@@ -330,6 +338,13 @@ diffuseColor.rgb *= alb.rgb * strataTint * mix(1.0, 0.62, wet);
   vec3 wN = normalize(nX.zyx * triW.x + nY.xzy * triW.y + nZ.xyz * triW.z);
   wN = normalize(mix(wn, wN, 0.9));
   normal = normalize((viewMatrix * vec4(wN, 0.0)).xyz);
+}
+`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (uVein > 0.0) {
+  float va = sin(vWPos.x * 0.9 + sin(vWPos.y * 1.3 + vWPos.z * 0.2) * 2.2) * sin(vWPos.z * 0.8 + vWPos.y * 0.6 + sin(vWPos.x * 0.4) * 1.5);
+  float line = (1.0 - smoothstep(0.0, 0.025, abs(va))) * smoothstep(0.35, 0.75, sin(vWPos.x * 0.13 + 1.0) * sin(vWPos.z * 0.11 + 0.4) * sin(vWPos.y * 0.3 + 2.0) + 0.35);
+  totalEmissiveRadiance += uVeinCol * line * uVein * (0.65 + 0.35 * sin(uTime * 1.4 + vWPos.x * 0.3 + vWPos.z * 0.2)) * (1.0 - topCover);
 }
 `)
       .replace('#include <aomap_fragment>', `

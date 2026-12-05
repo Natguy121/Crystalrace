@@ -6,9 +6,9 @@ import { PICKAXES } from './pickaxes.js';
 // floating dust colour and brightness so they all look clearly different.
 export const WORLDS = [
   { name: 'Ember Depths', icon: '🔥', rock: 0xffffff, fog: 0x0a0b0e, fogDensity: 0.016, hemi: 0x8090b0, ground: 0x3a2c20, lantern: 0xffa860, headlamp: 0xffe2b8, dust: [1, 0.82, 0.6], exposure: 1.7 },
-  { name: 'Frost Hollow', icon: '❄️', rock: 0x80b4ff, fog: 0x10243c, fogDensity: 0.024, hemi: 0xa8d4ff, ground: 0x24425e, lantern: 0x8fd8ff, headlamp: 0xd8ecff, dust: [0.85, 0.95, 1.2], exposure: 1.8 },
-  { name: 'Verdant Grotto', icon: '🌿', rock: 0x6cd078, fog: 0x082410, fogDensity: 0.022, hemi: 0x80f0a0, ground: 0x30480e, lantern: 0xc8ff70, headlamp: 0xe8ffd0, dust: [0.6, 1.2, 0.5], exposure: 1.7 },
-  { name: 'Void Rift', icon: '🌌', rock: 0xa070ff, fog: 0x1c0834, fogDensity: 0.02, hemi: 0xc080ff, ground: 0x48145a, lantern: 0xff60e0, headlamp: 0xf0d0ff, dust: [1.1, 0.5, 1.3], exposure: 1.6 },
+  { name: 'Frost Hollow', icon: '❄️', rock: 0xffffff, fog: 0x10243c, fogDensity: 0.024, hemi: 0xa8d4ff, ground: 0x24425e, lantern: 0x8fd8ff, headlamp: 0xd8ecff, dust: [0.85, 0.95, 1.2], exposure: 1.8 },
+  { name: 'Verdant Grotto', icon: '🌿', rock: 0xd8e8c8, fog: 0x082410, fogDensity: 0.022, hemi: 0x80f0a0, ground: 0x30480e, lantern: 0xc8ff70, headlamp: 0xe8ffd0, dust: [0.6, 1.2, 0.5], exposure: 1.7 },
+  { name: 'Void Rift', icon: '🌌', rock: 0xffffff, fog: 0x1c0834, fogDensity: 0.02, hemi: 0xc080ff, ground: 0x48145a, lantern: 0xff60e0, headlamp: 0xf0d0ff, dust: [1.1, 0.5, 1.3], exposure: 1.6 },
 ];
 
 /** Highest world (0-based) unlocked by the best pickaxe you own. */
