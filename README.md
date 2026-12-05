@@ -45,7 +45,7 @@ Open the page in a desktop browser with WebGL 2 (current Chrome, Edge, Firefox o
 ## How it plays
 
 1. Aim at a crystal and hold the mouse button. Each swing cracks it; the fourth shatters it.
-2. Your dice are thrown onto the floor. **Luck = every die × pickaxe power × pet multiplier.**
+2. Your dice are thrown onto the floor. **Luck = every die × pickaxe power × pet multiplier × world multiplier.**
    The result is decided before the dice land; the physics is then simulated so the dice
    genuinely come to rest showing those numbers.
 3. **Drop rule.** Ores are checked from #70 down to #2. Each succeeds with chance
@@ -59,7 +59,10 @@ Open the page in a desktop browser with WebGL 2 (current Chrome, Edge, Firefox o
    Legendary and above also post a server-style banner and go into Recent Finds.
 6. Sell from the inventory (Sell one, Sell all, or Auto-sell below a chosen tier). Shiny and
    Rainbow ores are never auto-sold, and Sell all keeps them too.
-7. Buy pickaxes at the forge (each purchase plays a short forging scene) and pets at the pet
+7. **Worlds.** Every 3 pickaxes opens a new world with doubled luck: World 1 (pickaxes 1–3) ×1,
+   World 2 (4–6) ×2, World 3 (7–9) ×4, World 4 (10–12) ×8. Your world is set by the best
+   pickaxe you own, and each world tints the cave.
+8. Buy pickaxes at the forge (each purchase plays a short forging scene) and pets at the pet
    shop. Your pet follows you around and multiplies your luck.
 8. Race your pet in six leagues. A short cutscene grows it to riding size, then six riders
    run three laps. Better pets are faster, but steering, jumps, boosts and abilities decide

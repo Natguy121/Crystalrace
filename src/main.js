@@ -16,6 +16,7 @@ import { CAVE } from './world/caveBaked.js';
 import { setTextureScale } from './gfx/textures.js';
 import { setupTouch, isTouchDevice } from './ui/touch.js';
 import { account } from './net/account.js';
+import { worldIndex, worldMult, worldOf } from './data/worlds.js';
 import { QUALITY } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
@@ -89,6 +90,19 @@ async function boot() {
   const hemi = new THREE.HemisphereLight(0x50607e, 0x1c140e, 0.7);
   scene.add(hemi);
 
+  // Each world tints the rock, fog and sky light.
+  let worldNow = -1;
+  const applyWorld = (announce) => {
+    const i = worldIndex(state);
+    if (i === worldNow) return;
+    const w = worldOf(i);
+    rockMat.color.setHex(w.rock);
+    scene.fog.color.setHex(w.fog);
+    scene.background.setHex(w.fog);
+    hemi.color.setHex(w.hemi);
+    if (announce && worldNow >= 0) { ui.toast(`You reached <b>World ${w.number}: ${w.name}</b>. All luck is now ×${w.mult}!`); }
+    worldNow = i;
+  };
   progress(0.75, 'Growing crystals');
   await nextFrame();
   const avoid = Object.values(STATIONS).map((s) => ({ x: s.x, z: s.z, r: 5 }));
@@ -149,6 +163,7 @@ async function boot() {
   post.applyQuality(q);
 
   const ui = new UI(document.getElementById('ui'));
+  applyWorld(false);
   document.getElementById('menu-btn')?.addEventListener('click', (e) => { e.stopPropagation(); if (ui.isOpen) ui.closePanel(); else openPanel('settings'); });
   const dice = new DiceRoller(scene, sparks);
   const pet = new PetFollower(scene, smoke, sparks);
@@ -218,7 +233,7 @@ async function boot() {
     ui.setPrompt(null);
     const pick = pickaxeById(state.pickaxe);
     const petData = state.pet ? petById(state.pet) : null;
-    const petMult = petData ? petData.luck : 1;
+    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state));
     const outcome = forced || forcedNext || rollOutcome({ diceCount: pick.dice, power: pick.power, petMult });
     forcedNext = null;
     // Throw the dice onto the floor just ahead.
@@ -348,6 +363,8 @@ async function boot() {
     markDirty();
     ui.closePanel(true);
     await forgeCutscene(id);
+    applyWorld(true);
+    ui.updateHUD();
   });
   bus.on('equip:pickaxe', (id) => {
     if (!state.ownedPickaxes.includes(id)) return;
@@ -377,7 +394,7 @@ async function boot() {
   bus.on('race:leave', () => { ui.closePanel(true); afterPanelClosed(); });
   bus.on('settings', (k) => applySetting(k));
   bus.on('dev:coins', (v) => { addCoins(v); ui.toast(`+${formatBig(v)} coins`); });
-  bus.on('dev:unlock', () => {
+  bus.on('dev:unlock', () => { setTimeout(() => { applyWorld(true); ui.updateHUD(); }, 0);
     state.ownedPickaxes = PICKAXES.map((p) => p.id);
     state.ownedPets = PETS.map((p) => p.id);
     markDirty();
@@ -400,7 +417,7 @@ async function boot() {
     const ahead = camera.position.clone().add(V(0, -0.2, -1.6).applyQuaternion(camera.quaternion));
     setTimeout(() => findOre(ahead, o), 60);
   });
-  bus.on('state:reset', () => {
+  bus.on('state:reset', () => { applyWorld(false);
     viewmodel.setPickaxe(state.pickaxe, { transmission: q.transmission });
     pet.set(null);
     ui.updateHUD();

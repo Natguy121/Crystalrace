@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { state, resetGame, markDirty, saveGame } from '../core/save.js';
 import { account, authMessage } from '../net/account.js';
+import { worldIndex, worldMult, worldOf } from '../data/worlds.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
 import { ORES, oreById } from '../data/ores.js';
@@ -40,7 +41,7 @@ function countUp(el, target, dur = 1) {
   requestAnimationFrame(step);
 }
 
-export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet;
+export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state));
 
 export class UI {
   constructor(root) {
@@ -56,6 +57,7 @@ export class UI {
         <div class="hud-rows">
           <div class="hud-row"><span>Pickaxe</span><b id="h-pick"></b></div>
           <div class="hud-row"><span>Pet</span><b id="h-pet"></b></div>
+          <div class="hud-row"><span>World</span><b id="h-world"></b></div>
           <div class="hud-row"><span>Average luck</span><b id="h-luck"></b></div>
           <div class="hud-row"><span>Best find</span><b id="h-best"></b></div>
         </div>
@@ -86,6 +88,8 @@ export class UI {
     const pet = state.pet ? petById(state.pet) : null;
     this.$('h-pick').textContent = `${pick.name} · ${pick.dice}d6 ${formatMult(pick.power)}`;
     this.$('h-pet').textContent = pet ? `${pet.name} ${formatMult(pet.luck)}` : 'None';
+    const w = worldOf(worldIndex(state));
+    this.$('h-world').textContent = `${w.number} · ${w.name} ${formatMult(w.mult)}`;
     this.$('h-luck').textContent = formatMult(avgLuck(pick.dice, pick.power, pet ? pet.luck : 1));
     if (state.bestFind) {
       const o = oreById(state.bestFind.oreId);
@@ -540,7 +544,7 @@ export class UI {
       out.textContent = 'Simulating…';
       setTimeout(() => {
         const t0 = performance.now();
-        const r = simulateRolls(100000, { diceCount: pick.dice, power: pick.power, petMult: pet ? pet.luck : 1 });
+        const r = simulateRolls(100000, { diceCount: pick.dice, power: pick.power, petMult: (pet ? pet.luck : 1) * worldMult(worldIndex(state)) });
         const ms = performance.now() - t0;
         const lines = [`${r.n.toLocaleString()} rolls in ${ms.toFixed(0)} ms · perfect rolls ${r.perfect} · shiny ${r.variants.shiny} (exp ${(r.n / 25).toFixed(0)}) · rainbow ${r.variants.rainbow} (exp ${(r.n / 500).toFixed(0)})`, '', '#   Ore                           Tier              Observed     Expected   Diff'];
         ORES.forEach((o, i) => {
