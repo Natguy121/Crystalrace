@@ -13,6 +13,7 @@ export const SURFACES = [
   { ice: 0.85, iceCol: [0.55, 0.78, 1.0], cover: 1, coverCol: [0.93, 0.97, 1.0], vein: 0, veinCol: [0.4, 0.9, 1.6] },
   { ice: 0, iceCol: [1, 1, 1], cover: 1, coverCol: [0.22, 0.5, 0.14], vein: 0.2, veinCol: [0.3, 1.6, 0.6] },
   { ice: 0.6, iceCol: [0.13, 0.07, 0.2], cover: 0, coverCol: [1, 1, 1], vein: 0.7, veinCol: [1.6, 0.4, 2.6] },
+  { ice: 0.7, iceCol: [0.2, 0.32, 0.4], cover: 0.6, coverCol: [0.75, 0.95, 1.0], vein: 0.6, veinCol: [0.3, 2.0, 2.2] },
 ];
 
 export function applySurface(rockMat, i) {
@@ -230,7 +231,35 @@ function voidRift(g, S, n, animated) {
   });
 }
 
-const BUILDERS = [ember, frost, verdant, voidRift];
+// Crystal Abyss: giant glowing crystal spires and clusters everywhere.
+function crystalAbyss(g, S, n, animated) {
+  const cols = [0x40f0ff, 0x60a0ff, 0xa080ff, 0x60ffc0];
+  const mats = cols.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.7, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.85, flatShading: true }));
+  const geo = new THREE.CylinderGeometry(0, 0.5, 1, 6);
+  const spires = mats.map((m) => batch(geo, m));
+  for (let i = 0; i < 160 * n; i++) {
+    const p = S.wallBase(); if (!p) continue;
+    const k = 2 + Math.floor(S.rnd() * 4);
+    const b = spires[i % spires.length];
+    for (let j = 0; j < k; j++) {
+      const h = j === 0 ? 2.5 + S.rnd() * 4 : 0.8 + S.rnd() * 2;
+      const tilt = j === 0 ? (S.rnd() - 0.5) * 0.3 : (S.rnd() - 0.5) * 1.2;
+      b.add(new THREE.Vector3(p.x + (S.rnd() - 0.5) * 1.0, p.y + h * 0.4, p.z + (S.rnd() - 0.5) * 1.0), [0.4 + h * 0.15, h, 0.4 + h * 0.15], tilt, S.rnd() * 3, -tilt);
+    }
+  }
+  const hang = batch(geo, mats[1]);
+  for (let i = 0; i < 160 * n; i++) {
+    const c = S.ceiling(3.2); if (!c) continue;
+    const len = Math.min(c.drop - 2.4, 0.6 + S.rnd() * 2.2); if (len < 0.4) continue;
+    hang.add(c.top.clone().setY(c.top.y - len * 0.45), [0.5, len, 0.5], Math.PI, S.rnd() * 3, 0);
+  }
+  g.add(...spires.map((b) => b.mesh()), hang.mesh());
+  const lights = [];
+  for (let i = 0; i < 5; i++) { const p = S.wallBase(); if (!p) continue; const l = new THREE.PointLight(cols[i % 4], 6, 10, 2); l.position.set(p.x, p.y + 2, p.z); g.add(l); lights.push(l); }
+  animated.push((t) => { mats.forEach((m, i) => { m.emissiveIntensity = 0.55 + 0.3 * Math.sin(t * 1.2 + i * 1.6); }); });
+}
+
+const BUILDERS = [ember, frost, verdant, voidRift, crystalAbyss];
 
 /** Build the scenery for world `i`. Returns { group, update(t), dispose() }. */
 export function buildWorldDecor(scene, i, { avoid = [], density = 1 } = {}) {

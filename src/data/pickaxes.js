@@ -15,9 +15,13 @@ const RAW = [
   ['reality', 'Reality Breaker', 10, '10T', '9.5Sp', 'Cracked mirror head that bends the view'],
   ['developer', 'Developer Pickaxe', 11, '1Qa', '7Oc', 'Wireframe and green code streaming off it'],
   ['infinity', 'Infinity Pickaxe', 12, '100Qa', '140No', 'A whole universe folding around the head'],
+  ['prism', 'Prism Pickaxe', 13, '10Qi', '2Dc', 'Rainbow glass head splitting light into colours'],
+  ['solar', 'Solar Flare Pickaxe', 14, '1Sx', '80Dc', 'A blazing sun core with flares licking off it'],
+  ['eternal', 'Eternal Pickaxe', 15, '100Sp', '5UDc', 'Black-and-white yin head wrapped in time rings'],
 ];
 
 export const PICKAXES = RAW.map(([id, name, dice, power, price, look], index) => ({
-  id, name, dice, power: parseBig(power), price: parseBig(price), look, index,
+  // Prices of the first 12 were cut to an eighth.
+  id, name, dice, power: parseBig(power), price: index > 0 && index < 12 ? parseBig(price) / 8 : parseBig(price), look, index,
 }));
 export const pickaxeById = (id) => PICKAXES.find((p) => p.id === id);
