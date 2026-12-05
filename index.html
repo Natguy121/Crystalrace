@@ -19,6 +19,18 @@
     </div>
   </div>
   <script>
+    // If the browser served an old cached copy of this page, fetch the latest
+    // one and reload once so players always get the newest game.
+    (function () {
+      if (location.protocol === 'file:' || sessionStorage.getItem('cm-fresh')) return;
+      var mine = (document.querySelector('script[type=module]') || {}).src || '';
+      fetch(location.pathname + '?fresh=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+        var m = t.match(/src="\.\/(assets\/[^"]+\.js)"/);
+        if (m && mine.indexOf(m[1]) < 0) { sessionStorage.setItem('cm-fresh', '1'); location.reload(); }
+      }).catch(function () {});
+    })();
+  </script>
+  <script>
     // Shows loading problems on screen (useful on phones without dev tools).
     (function () {
       var show = function (msg) {
