@@ -11,8 +11,8 @@ music and sound effects. There are no image, model or audio files.
 
 ```bash
 npm install
-npm run dev      # local server with hot reload
-npm run build    # production build in dist/
+npm run dev      # local server with hot reload (opens game.html, the source page)
+npm run build    # production build in dist/, also copied to index.html + assets/ for GitHub Pages
 npm run preview  # serve the production build
 npm test         # drop-rule and number-format tests (Node 20+)
 ```

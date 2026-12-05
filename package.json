@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "bake": "node scripts/bake-cave.mjs",
-    "build": "node scripts/bake-cave.mjs && vite build",
+    "build": "node scripts/bake-cave.mjs && vite build && node scripts/publish-root.mjs",
     "preview": "vite preview",
     "test": "node --test tests/*.test.js"
   },
