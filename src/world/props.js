@@ -77,6 +77,7 @@ export class Lantern {
     }
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: new THREE.Color(1.6, 0.8, 0.35), transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
     halo.scale.setScalar(1.2);
+    this.halo = halo;
     this.group.add(halo);
     this.shaft = new THREE.Mesh(new THREE.ConeGeometry(1.8, 3.2, 24, 1, true), shaftMat());
     this.shaft.position.y = -1.6 - 0.12;
@@ -359,7 +360,7 @@ export class DustField {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('aSeed', new THREE.BufferAttribute(this.seed, 1));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uRange: { value: this.range }, tSprite: { value: softSprite() }, uScale: { value: 300 }, uBright: { value: 1 } },
+      uniforms: { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uRange: { value: this.range }, tSprite: { value: softSprite() }, uScale: { value: 300 }, uBright: { value: 1 }, uColor: { value: new THREE.Color(1, 0.82, 0.6) } },
       vertexShader: `attribute float aSeed; uniform float uTime; uniform vec3 uCenter; uniform float uRange; uniform float uScale; varying float vA;
         void main(){
           vec3 p = position + vec3(sin(uTime*0.13 + aSeed)*1.5, -uTime*0.04 + sin(uTime*0.2+aSeed*2.0)*0.6, cos(uTime*0.11 + aSeed)*1.5);
@@ -371,8 +372,8 @@ export class DustField {
           gl_PointSize = (0.025 + fract(aSeed)*0.02) * uScale / max(0.1, -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `uniform sampler2D tSprite; uniform float uBright; varying float vA;
-        void main(){ vec4 t = texture2D(tSprite, gl_PointCoord); gl_FragColor = vec4(vec3(1.0,0.82,0.6)*0.9*uBright, t.a*vA*0.55); }`,
+      fragmentShader: `uniform sampler2D tSprite; uniform float uBright; uniform vec3 uColor; varying float vA;
+        void main(){ vec4 t = texture2D(tSprite, gl_PointCoord); gl_FragColor = vec4(uColor*0.9*uBright, t.a*vA*0.55); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.points = new THREE.Points(g, this.mat);

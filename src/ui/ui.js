@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { state, resetGame, markDirty, saveGame, addCoins, spendCoins } from '../core/save.js';
 import { account, authMessage } from '../net/account.js';
-import { worldIndex, worldMult, worldOf } from '../data/worlds.js';
+import { worldIndex, worldMult, worldOf, unlockedWorld, WORLDS } from '../data/worlds.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
 import { ORES, oreById } from '../data/ores.js';
@@ -243,12 +243,35 @@ export class UI {
       race: () => this.renderRace(),
       gamble: () => this.renderGamble(),
       leaderboard: () => this.renderLeaderboard(),
+      worlds: () => this.renderWorlds(),
       settings: () => this.renderSettings(),
       dev: () => this.renderDev(),
       results: () => this.renderResults(opts.results),
     }[name];
     fn();
     bus.emit('panel', name);
+  }
+
+  renderWorlds() {
+    const un = unlockedWorld(state);
+    const cur = worldIndex(state);
+    const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+    this.body.innerHTML = `<p style="color:var(--muted);margin:0 0 10px">Every 3 pickaxes unlocks a new world. Higher worlds give more luck, and you can go back to any world you've unlocked.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px">${WORLDS.map((w, i) => {
+        const locked = i > un;
+        const need = PICKAXES[i * 3];
+        return `<button class="item ${i === cur ? 'sel' : ''} ${locked ? 'locked' : ''}" data-w="${i}" ${locked ? 'disabled' : ''} style="display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:12px;background:linear-gradient(160deg, ${hex(w.hemi)}55, ${hex(w.fog)});border:2px solid ${i === cur ? '#ffd060' : hex(w.lantern) + '88'}">
+          <div style="font-size:30px">${locked ? '🔒' : w.icon}</div>
+          <div style="font-weight:bold;color:#fff">World ${i + 1}: ${esc(w.name)}</div>
+          <div style="color:#ffd060">Luck ${formatMult(worldMult(i))}</div>
+          <div style="color:var(--muted);font-size:12px">${i === cur ? 'You are here' : locked ? `Needs ${esc(need ? need.name : '?')} pickaxe` : 'Click to travel'}</div></button>`;
+      }).join('')}</div>`;
+    this.body.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => {
+      const i = +b.dataset.w;
+      if (i > un || i === cur) return;
+      bus.emit('world:set', i);
+      this.renderWorlds();
+    }));
   }
 
   renderLeaderboard(field = 'lifetimeCoins') {
@@ -560,6 +583,7 @@ export class UI {
       <div class="acct" id="acct-set"></div>
       <div class="btn-row" style="justify-content:space-between">
         <button class="btn-ghost danger" id="reset">Reset save</button>
+        <button class="btn-ghost" id="open-worlds">🌍 Worlds</button>
         <button class="btn-ghost" id="open-lb">🏆 Leaderboard</button>
         <button class="btn" id="resume">Resume</button>
       </div>
@@ -567,6 +591,7 @@ export class UI {
     </div>`;
     const b = this.body;
     this.renderAccount(b.querySelector('#acct-set'));
+    b.querySelector('#open-worlds')?.addEventListener('click', () => this.openPanel('worlds', { title: 'Worlds' }));
     b.querySelector('#open-lb')?.addEventListener('click', () => this.openPanel('leaderboard', { title: 'Leaderboard' }));
     if (!this.acctHook) this.acctHook = bus.on('account', () => { const a = this.panel && this.body.querySelector('#acct-set'); if (a) this.renderAccount(a); });
     const set = (k, v) => { s[k] = v; markDirty(); bus.emit('settings', k); };

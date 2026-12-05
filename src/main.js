@@ -16,7 +16,7 @@ import { CAVE } from './world/caveBaked.js';
 import { setTextureScale } from './gfx/textures.js';
 import { setupTouch, isTouchDevice } from './ui/touch.js';
 import { account } from './net/account.js';
-import { worldIndex, worldMult, worldOf } from './data/worlds.js';
+import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js';
 import { QUALITY } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
@@ -45,10 +45,11 @@ const STATION_INFO = {
   forge: { panel: 'pickaxes', title: 'Pickaxe Forge', label: 'Pickaxe Forge' },
   pets: { panel: 'pets', title: 'Pet Shop', label: 'Pet Shop' },
   book: { panel: 'book', title: 'Collection Book', label: 'Collection Book' },
+  portal: { panel: 'worlds', title: 'Worlds', label: 'World Portal' },
   gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
@@ -91,19 +92,42 @@ async function boot() {
   const hemi = new THREE.HemisphereLight(0x8090b0, 0x3a2c20, 1.6);
   scene.add(hemi);
 
-  // Each world tints the rock, fog and sky light.
+  // Each world has its own rock, fog, light, lantern and dust colours.
   let worldNow = -1;
+  let unlockedNow = unlockedWorld(state);
+  let worldFog = 0.016;
   const applyWorld = (announce) => {
+    // Unlocking a new world takes you there.
+    const un = unlockedWorld(state);
+    if (un > unlockedNow) {
+      state.world = un;
+      const w = worldOf(un);
+      if (announce) ui.toast(`You unlocked <b>World ${w.number}: ${w.name}</b>. All luck is now ×${w.mult}! Switch worlds at the portal or in the Menu.`);
+    }
+    unlockedNow = un;
     const i = worldIndex(state);
     if (i === worldNow) return;
     const w = worldOf(i);
     rockMat.color.setHex(w.rock);
     scene.fog.color.setHex(w.fog);
     scene.background.setHex(w.fog);
+    worldFog = w.fogDensity;
+    if (scene.fog.density > 0) scene.fog.density = worldFog;
     hemi.color.setHex(w.hemi);
-    if (announce && worldNow >= 0) { ui.toast(`You reached <b>World ${w.number}: ${w.name}</b>. All luck is now ×${w.mult}!`); }
+    hemi.groundColor.setHex(w.ground);
+    renderer.toneMappingExposure = w.exposure;
+    for (const l of props.lanterns) {
+      if (l.light) l.light.color.setHex(w.lantern);
+      l.shaft?.material?.uniforms?.uColor?.value.setHex(w.lantern);
+      if (l.halo) l.halo.material.color.setHex(w.lantern).multiplyScalar(1.5);
+      if (l.flame) l.flame.material.color.setHex(w.lantern).multiplyScalar(5);
+    }
+    headlamp.color.setHex(w.headlamp);
+    dust?.mat.uniforms.uColor.value.setRGB(...w.dust);
     worldNow = i;
+    ui.updateHUD?.();
   };
+  bus.on('world:set', (i) => { state.world = i; markDirty(); applyWorld(false); ui.toast(`Welcome to <b>${worldOf(worldIndex(state)).name}</b>`); });
   progress(0.75, 'Growing crystals');
   await nextFrame();
   const avoid = Object.values(STATIONS).map((s) => ({ x: s.x, z: s.z, r: 5 }));
@@ -181,7 +205,7 @@ async function boot() {
     dust.points.visible = v;
     pet.setVisible(v);
     dice.group.visible = v;
-    scene.fog.density = v ? 0.016 : 0;
+    scene.fog.density = v ? worldFog : 0;
     headlamp.visible = v;
   };
   const setPropsVisible = (v) => {
@@ -449,6 +473,7 @@ async function boot() {
     if (code === 'KeyI' || code === 'Tab') toggle('inventory');
     else if (code === 'KeyB') toggle('book');
     else if (code === 'KeyL') toggle('leaderboard');
+    else if (code === 'KeyO') toggle('worlds');
     else if (code === 'KeyE' && !ui.isOpen) {
       const s = nearStation();
       if (s) openPanel(STATION_INFO[s].panel);

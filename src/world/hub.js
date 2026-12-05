@@ -13,6 +13,7 @@ export const STATIONS = {
   book: { name: 'Collection Book', x: 0, z: -14, face: 0 },
   gate: { name: 'Race Track', x: 0, z: 17.2, face: Math.PI },
   gamble: { name: 'Gamble Machine', x: 9, z: 8, face: -2.3 },
+  portal: { name: 'World Portal', x: -9, z: 8, face: 2.3 },
 };
 
 function sign(text, w = 2.2) {
@@ -188,6 +189,32 @@ export function buildHub(scene, { addLantern }) {
     g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     animated.push((t) => { glow.material.opacity = 0.45 + 0.15 * Math.sin(t * 1.6); });
     colliders.push({ x: s.x, z: s.z, r: 1.0 });
+  }
+
+  // ------------------------------------------------------ the world portal
+  {
+    const s = STATIONS.portal;
+    const g = placeOnFloor(new THREE.Group(), s.x, s.z);
+    g.rotation.y = s.face;
+    scene.add(g);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.3, 12), stone);
+    base.position.y = 0.15;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.16, 10, 32), stone);
+    ring.position.y = 1.75;
+    const swirlMat = new THREE.MeshBasicMaterial({ color: 0x8a5cff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const swirl = new THREE.Mesh(new THREE.CircleGeometry(1.18, 32), swirlMat);
+    swirl.position.y = 1.75;
+    const swirl2 = new THREE.Mesh(new THREE.RingGeometry(0.3, 1.1, 32, 1, 0, Math.PI * 1.4), new THREE.MeshBasicMaterial({ color: 0x60e0ff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    swirl2.position.set(0, 1.75, 0.02);
+    const lbl = sign('WORLDS', 1.6);
+    lbl.position.set(0, 3.45, 0);
+    g.add(base, ring, swirl, swirl2, lbl);
+    const pl = new THREE.PointLight(0x9a70ff, 5, 8, 2);
+    pl.position.set(0, 1.8, 1.0);
+    g.add(pl);
+    base.castShadow = ring.castShadow = true;
+    animated.push((t) => { swirl2.rotation.z = -t * 1.5; swirlMat.opacity = 0.6 + 0.15 * Math.sin(t * 2); });
+    colliders.push({ x: s.x, z: s.z, r: 1.4 });
   }
 
   // ---------------------------------------------------- the gamble machine
