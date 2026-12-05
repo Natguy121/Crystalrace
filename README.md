@@ -157,6 +157,20 @@ to Firestore and follows them between devices. Without it the game saves only in
          allow read: if true;
          allow write: if request.auth != null && request.auth.uid == uid;
        }
+       match /rooms/{room} {
+         allow read: if request.auth != null;
+         allow create: if request.auth != null && request.resource.data.host == request.auth.uid;
+         allow update: if request.auth != null;
+         match /players/{uid} {
+           allow read: if request.auth != null;
+           allow write: if request.auth != null && request.auth.uid == uid;
+         }
+         match /chat/{msg} {
+           allow read: if request.auth != null;
+           allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
+                         && request.resource.data.text is string && request.resource.data.text.size() <= 140;
+         }
+       }
      }
    }
    ```

@@ -18,6 +18,8 @@ import { setupTouch, isTouchDevice } from './ui/touch.js';
 import { account } from './net/account.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js';
 import { buildWorldDecor, applySurface } from './world/themes.js';
+import { rooms } from './net/rooms.js';
+import { Avatars } from './world/avatars.js';
 import { QUALITY } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
@@ -50,7 +52,7 @@ const STATION_INFO = {
   gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', rooms: 'Online Rooms', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
@@ -138,6 +140,7 @@ async function boot() {
     dust?.mat.uniforms.uColor.value.setRGB(...w.dust);
     worldNow = i;
     ui.updateHUD?.();
+    bus.emit('rooms:players');
   };
   bus.on('world:set', (i) => { state.world = i; markDirty(); applyWorld(false); ui.toast(`Welcome to <b>${worldOf(worldIndex(state)).name}</b>`); });
   progress(0.75, 'Growing crystals');
@@ -235,6 +238,10 @@ async function boot() {
   };
   const settings = () => state.settings;
 
+  const avatars = new Avatars(scene);
+  const syncAvatars = () => { if (rooms.room) avatars.sync(rooms.players, worldIndex(state)); else avatars.clear(); };
+  bus.on('rooms:players', syncAvatars);
+  bus.on('rooms:changed', syncAvatars);
   const reveal = new RevealDirector({ scene, camera, post, sparks, smoke, feathers, debris: rockDebris, rockMat, ui, settings, quality: q, setWorldVisible, setLanternDim, setPropsVisible, onReveal });
   const forge = new ForgeScene({ scene, camera, anchors: hub.anchors, sparks, smoke, quality: q, settings, post });
 
@@ -310,6 +317,7 @@ async function boot() {
     const firstTier = !state.tiersSeen[outcome.ore.tier];
     const tierIdx = TIER_INDEX[outcome.ore.tier];
     if (tierIdx >= TIER_INDEX.Rare) pet.react(tierIdx >= TIER_INDEX.Legendary ? 2 : 1);
+    if (rooms.room && tierIdx >= TIER_INDEX.Legendary) rooms.say(`found ${outcome.variant !== 'normal' ? outcome.variant + ' ' : ''}${outcome.ore.name} (${outcome.ore.tier})!`, true).catch(() => {});
     await reveal.play({ ore: outcome.ore, variant: outcome.variant, luck: outcome.luck, value: outcome.value, origin: origin.clone(), firstTier, skippable: !firstTier || outcome.forced });
     dice.clear();
     grant(outcome);
@@ -487,6 +495,8 @@ async function boot() {
     else if (code === 'KeyB') toggle('book');
     else if (code === 'KeyL') toggle('leaderboard');
     else if (code === 'KeyO') toggle('worlds');
+    else if (code === 'KeyR') toggle('rooms');
+    else if ((code === 'KeyT' || code === 'Enter') && rooms.room && !ui.isOpen) { input.unlock?.(); ui.focusChat(); }
     else if (code === 'KeyE' && !ui.isOpen) {
       const s = nearStation();
       if (s) openPanel(STATION_INFO[s].panel);
@@ -655,7 +665,7 @@ async function boot() {
   let time = 0;
   const tmp = new THREE.Vector3();
   let fpsAcc = 0, fpsFrames = 0, slowSeconds = 0, warned = false;
-  window.__game = { account, scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, get race() { return race; }, pet, ui, state, findOre, bus, get mode() { return mode; } };
+  window.__game = { rooms, account, scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, get race() { return race; }, pet, ui, state, findOre, bus, get mode() { return mode; } };
 
   renderer.setAnimationLoop(() => {
     clock.update();
@@ -699,6 +709,10 @@ async function boot() {
     // World.
     for (const l of props.lanterns) l.update(time);
     worldDecor?.update(time);
+    if (rooms.room) {
+      if (mode === 'play' || mode === 'roll' || mode === 'reveal') rooms.tick({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), world: worldIndex(state), mining: !!input.mouseDown && mode === 'play' });
+      avatars.update(dt, time);
+    }
     for (const a of hub.animated) a(time);
     crystals.update(dt, player.pos, (c) => { audio.chime(-12 + Math.random() * 6, 0.08); smoke.burst(c.center, 6, { speed: 0.4, size: 0.25, life: 1, grow: 1.5, color: [0.5, 0.48, 0.46], alpha: 0.25 }); });
     tickCrystalMaterials(time);
