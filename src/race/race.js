@@ -651,11 +651,11 @@ export class RaceMode {
       r.podiumIdx = i;
     });
     const myPlace = st.findIndex((e) => e.r.me) + 1;
-    const prize = myPlace <= 3 ? this.league.prizes[myPlace - 1] : 0;
+    const prize = this.league.prizes[myPlace - 1] || 0;
     this.result = {
       place: myPlace,
       prize,
-      order: st.map(({ r, est }, i) => ({ name: r.name, me: r.me, time: fmtTime(est), prize: i < 3 ? this.league.prizes[i] : 0 })),
+      order: st.map(({ r, est }, i) => ({ name: r.name, me: r.me, time: fmtTime(est), prize: this.league.prizes[i] || 0 })),
     };
     audio.cheer();
     audio.setMusic('race');

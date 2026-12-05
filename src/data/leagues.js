@@ -13,5 +13,6 @@ const RAW = [
 ];
 
 export const LEAGUES = RAW.map(([id, name, entry, prizes, rivalSpeed], index) => ({
-  id, name, entry: parseBig(entry), prizes: prizes.map(parseBig), rivalSpeed, index,
+  // Prizes by place: 1st ×25 the entry, 2nd ×10, 3rd ×4, 4th–6th get the entry back.
+  id, name, entry: parseBig(entry), prizes: [25, 10, 4, 1, 1, 1].map((k) => parseBig(entry) * k), rivalSpeed, index,
 }));
