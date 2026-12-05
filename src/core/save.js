@@ -55,10 +55,12 @@ export function loadGame() {
 let dirty = false;
 export function markDirty() { dirty = true; }
 
-export function saveGame() {
+export function saveGame(quiet = false) {
   try {
+    if (!quiet) state.savedAt = Date.now();
     localStorage.setItem(KEY, JSON.stringify(state));
     dirty = false;
+    if (!quiet) bus.emit('saved');
     return true;
   } catch (e) {
     return false;

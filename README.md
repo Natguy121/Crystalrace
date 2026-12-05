@@ -129,3 +129,33 @@ If the fonts can't be reached the game falls back to Georgia and Arial.
 | [three.js](https://threejs.org) | 0.187.0 | MIT | Rendering, post-processing passes (GTAO, bokeh, bloom, SMAA), RoundedBoxGeometry, RoomEnvironment |
 | [cannon-es](https://github.com/pmndrs/cannon-es) | 0.20.0 | MIT | Dice physics |
 | [Vite](https://vitejs.dev) | 8.4.1 | MIT | Development server and build (not shipped) |
+
+## Accounts and cloud saves (Firebase)
+
+Accounts are off until you add a Firebase config. With it, players can create an account
+(name, email, password), sign in from the start screen or the menu, and their progress saves
+to Firestore and follows them between devices. Without it the game saves only in the browser.
+
+1. In the [Firebase console](https://console.firebase.google.com) create a project and add a
+   **Web app**. Copy its config object into `src/net/firebase-config.js`.
+2. **Authentication → Sign-in method:** enable **Email/Password**.
+3. **Authentication → Settings → Authorized domains:** add `natguy121.github.io` (or your domain).
+4. **Firestore Database:** create a database, then set these rules so each player can only
+   read and write their own save:
+
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{db}/documents {
+       match /players/{uid} {
+         allow read, write: if request.auth != null && request.auth.uid == uid;
+       }
+     }
+   }
+   ```
+5. Run `npm run build`, then commit and push.
+
+Each player is one document, `players/{uid}`, with `name`, `coins`, `lifetimeCoins`,
+`racesWon`, `savedAt` and `save` (the full game state as JSON). When a player signs in, the
+newer of the cloud save and the browser save wins. Firebase is loaded from Google's CDN
+(`www.gstatic.com/firebasejs`) only when a config is set.

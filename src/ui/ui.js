@@ -3,6 +3,7 @@
 // leagues, settings, developer tools).
 import * as THREE from 'three';
 import { state, resetGame, markDirty, saveGame } from '../core/save.js';
+import { account, authMessage } from '../net/account.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
 import { ORES, oreById } from '../data/ores.js';
@@ -490,13 +491,16 @@ export class UI {
       <div class="setrow"><span>Field of view</span><input type="range" id="fov" min="60" max="100" step="1" value="${s.fov}"></div>
       <div class="setrow"><span>Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="${s.volume}"></div>
       <div class="setrow"><span>Music</span><input type="range" id="mus" min="0" max="1" step="0.01" value="${s.music}"></div>
+      <div class="acct" id="acct-set"></div>
       <div class="btn-row" style="justify-content:space-between">
         <button class="btn-ghost danger" id="reset">Reset save</button>
         <button class="btn" id="resume">Resume</button>
       </div>
-      <p style="color:var(--muted);font-size:13px;margin:0">Progress saves automatically in this browser. Press <kbd>F2</kbd> for developer tools.</p>
+      <p style="color:var(--muted);font-size:13px;margin:0">Progress saves automatically in this browser${account.enabled ? ', and to your account when you are signed in' : ''}. Press <kbd>F2</kbd> for developer tools.</p>
     </div>`;
     const b = this.body;
+    this.renderAccount(b.querySelector('#acct-set'));
+    if (!this.acctHook) this.acctHook = bus.on('account', () => { const a = this.panel && this.body.querySelector('#acct-set'); if (a) this.renderAccount(a); });
     const set = (k, v) => { s[k] = v; markDirty(); bus.emit('settings', k); };
     b.querySelector('#rf').addEventListener('change', (e) => set('reduceFlashing', e.target.checked));
     b.querySelector('#fr').addEventListener('change', (e) => set('fastRoll', e.target.checked));
@@ -561,9 +565,55 @@ export class UI {
         <div><kbd>Space</kbd> <b>jump</b> · <kbd>Shift</kbd> <b>sprint</b></div><div><kbd>I</kbd> <b>inventory</b> · <kbd>B</kbd> <b>book</b></div>
       </div>
       <div class="btn-row"><button class="btn" id="play">${firstTime ? 'Enter the mine' : 'Continue'}</button></div>
+      <div class="acct" id="acct"></div>
     </div></div>`);
     this.root.appendChild(el);
-    el.querySelector('#play').addEventListener('click', () => { el.remove(); onPlay(); });
+    const paint = () => { const a = el.querySelector('#acct'); if (a && !a.contains(document.activeElement)) this.renderAccount(a); };
+    const off = bus.on('account', paint);
+    el.querySelector('#play').addEventListener('click', () => { el.remove(); off(); onPlay(); });
+    paint();
+  }
+
+  // ---------------------------------------------------------- account
+  /** Sign-in / sign-up form, or the signed-in player, drawn into el. */
+  renderAccount(el, mode = 'in') {
+    if (!el) return;
+    if (!account.enabled) { el.innerHTML = ''; return; }
+    if (!account.ready) { el.innerHTML = '<p class="acct-note">Connecting to your account…</p>'; return; }
+    if (account.error) { el.innerHTML = `<p class="acct-note">${esc(account.error)}</p>`; return; }
+    if (account.user) {
+      el.innerHTML = `<div class="acct-row"><span>Signed in as <b>${esc(account.user.name)}</b><small>Progress saves to your account</small></span><button class="btn-ghost" id="ac-out">Sign out</button></div>`;
+      el.querySelector('#ac-out').addEventListener('click', async () => { await account.signOut(); this.toast('Signed out'); });
+      return;
+    }
+    const up = mode === 'up';
+    el.innerHTML = `<form class="acct-form" autocomplete="on">
+      <b class="acct-title">${up ? 'Create an account' : 'Sign in to save your progress'}</b>
+      ${up ? '<input id="ac-name" placeholder="Player name" maxlength="20" autocomplete="nickname">' : ''}
+      <input id="ac-email" type="email" placeholder="Email" autocomplete="email">
+      <input id="ac-pass" type="password" placeholder="Password" autocomplete="${up ? 'new-password' : 'current-password'}">
+      <p class="acct-err" id="ac-err"></p>
+      <div class="acct-btns"><button class="btn" type="submit">${up ? 'Create account' : 'Sign in'}</button>
+        <button class="btn-ghost" type="button" id="ac-switch">${up ? 'I have an account' : 'Create account'}</button>
+        ${up ? '' : '<button class="link" type="button" id="ac-forgot">Forgot password?</button>'}</div>
+    </form>`;
+    const err = el.querySelector('#ac-err');
+    const val = (id) => (el.querySelector(id)?.value || '').trim();
+    el.querySelector('#ac-switch').addEventListener('click', () => this.renderAccount(el, up ? 'in' : 'up'));
+    el.querySelector('#ac-forgot')?.addEventListener('click', async () => {
+      try { await account.resetPassword(val('#ac-email')); err.textContent = 'Check your email for a reset link.'; } catch (e) { err.textContent = authMessage(e); }
+    });
+    el.querySelector('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = up ? 'Creating your account…' : 'Signing in…';
+      try {
+        if (up) await account.signUp(val('#ac-name'), val('#ac-email'), el.querySelector('#ac-pass').value);
+        else await account.signIn(val('#ac-email'), el.querySelector('#ac-pass').value);
+        this.toast(up ? 'Account created. Your progress now saves online.' : 'Signed in');
+      } catch (x) { err.textContent = authMessage(x); }
+    });
+    // Typing in the form must not move the player.
+    el.addEventListener('keydown', (e) => e.stopPropagation());
   }
 
   // ---------------------------------------------------------- race HUD

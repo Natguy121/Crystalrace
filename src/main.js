@@ -15,6 +15,7 @@ import { featherSprite } from './gfx/textures.js';
 import { CAVE } from './world/caveBaked.js';
 import { setTextureScale } from './gfx/textures.js';
 import { setupTouch, isTouchDevice } from './ui/touch.js';
+import { account } from './net/account.js';
 import { QUALITY } from './gfx/quality.js';
 import { input } from './core/input.js';
 import { bus } from './core/events.js';
@@ -573,6 +574,7 @@ async function boot() {
   progress(1, 'Ready');
   document.getElementById('loading').classList.add('done');
   startAutosave();
+  account.init();
   player.active = false;
   input.enabled = false;
   ui.setHudVisible(false);
@@ -596,7 +598,7 @@ async function boot() {
   let time = 0;
   const tmp = new THREE.Vector3();
   let fpsAcc = 0, fpsFrames = 0, slowSeconds = 0, warned = false;
-  window.__game = { scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, get race() { return race; }, pet, ui, state, findOre, bus, get mode() { return mode; } };
+  window.__game = { account, scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, get race() { return race; }, pet, ui, state, findOre, bus, get mode() { return mode; } };
 
   renderer.setAnimationLoop(() => {
     clock.update();
