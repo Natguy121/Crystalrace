@@ -153,6 +153,10 @@ to Firestore and follows them between devices. Without it the game saves only in
        match /players/{uid} {
          allow read, write: if request.auth != null && request.auth.uid == uid;
        }
+       match /leaderboard/{uid} {
+         allow read: if true;
+         allow write: if request.auth != null && request.auth.uid == uid;
+       }
      }
    }
    ```

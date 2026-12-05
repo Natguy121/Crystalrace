@@ -48,7 +48,7 @@ const STATION_INFO = {
   gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
@@ -448,6 +448,7 @@ async function boot() {
     if (mode !== 'play') return;
     if (code === 'KeyI' || code === 'Tab') toggle('inventory');
     else if (code === 'KeyB') toggle('book');
+    else if (code === 'KeyL') toggle('leaderboard');
     else if (code === 'KeyE' && !ui.isOpen) {
       const s = nearStation();
       if (s) openPanel(STATION_INFO[s].panel);

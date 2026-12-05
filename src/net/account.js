@@ -80,7 +80,22 @@ export const account = {
         savedAt: state.savedAt || now,
         save: JSON.stringify(rest),
       }, { merge: true });
+      await this.fb.fs.setDoc(this.fb.fs.doc(this.fb.db, 'leaderboard', this.user.uid), {
+        name: this.user.name,
+        coins: state.coins,
+        lifetimeCoins: state.lifetimeCoins,
+        racesWon: state.racesWon || 0,
+        updatedAt: now,
+      });
     } catch (e) { console.warn('Cloud save failed', e); }
+  },
+
+  /** Top players by a field (lifetimeCoins, coins or racesWon). */
+  async leaderboard(field = 'lifetimeCoins', n = 25) {
+    if (!this.fb) throw new Error('offline');
+    const { fs, db } = this.fb;
+    const snap = await fs.getDocs(fs.query(fs.collection(db, 'leaderboard'), fs.orderBy(field, 'desc'), fs.limit(n)));
+    return snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
   },
 
   // Players join with a username and password. Firebase Auth needs an email,

@@ -242,12 +242,27 @@ export class UI {
       pets: () => this.renderPetShop(),
       race: () => this.renderRace(),
       gamble: () => this.renderGamble(),
+      leaderboard: () => this.renderLeaderboard(),
       settings: () => this.renderSettings(),
       dev: () => this.renderDev(),
       results: () => this.renderResults(opts.results),
     }[name];
     fn();
     bus.emit('panel', name);
+  }
+
+  renderLeaderboard(field = 'lifetimeCoins') {
+    const TABS = [['lifetimeCoins', 'Total earned'], ['coins', 'Coins now'], ['racesWon', 'Races won']];
+    this.body.innerHTML = `<div class="btn-row" style="justify-content:center;margin-bottom:10px">${TABS.map(([f, l]) => `<button class="${f === field ? 'btn' : 'btn-ghost'}" data-f="${f}">${l}</button>`).join('')}</div><div id="lb-list" style="color:var(--muted);text-align:center">Loading…</div>`;
+    this.body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => this.renderLeaderboard(b.dataset.f)));
+    const list = this.body.querySelector('#lb-list');
+    const body = this.body;
+    account.leaderboard(field).then((rows) => {
+      if (this.body !== body) return;
+      if (!rows.length) { list.textContent = 'No players yet.'; return; }
+      const me = account.user?.uid;
+      list.innerHTML = `<table style="width:100%;border-collapse:collapse;text-align:left">${rows.map((r, i) => `<tr style="${r.uid === me ? 'background:rgba(255,200,80,.18);' : ''}border-bottom:1px solid rgba(255,255,255,.08)"><td style="padding:6px;width:40px">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td style="padding:6px;color:#fff">${esc(r.name || '?')}</td><td style="padding:6px;text-align:right;color:#ffd060">${field === 'racesWon' ? (r.racesWon || 0) : formatBig(r[field] || 0)}</td></tr>`).join('')}</table>${me ? '' : '<p style="margin-top:10px">Sign in from the Menu to appear here.</p>'}`;
+    }).catch((e) => { console.warn(e); if (this.body === body) list.textContent = 'Couldn\u2019t load the leaderboard. Check your connection (and the Firestore rules).'; });
   }
 
   renderGamble() {
@@ -545,12 +560,14 @@ export class UI {
       <div class="acct" id="acct-set"></div>
       <div class="btn-row" style="justify-content:space-between">
         <button class="btn-ghost danger" id="reset">Reset save</button>
+        <button class="btn-ghost" id="open-lb">🏆 Leaderboard</button>
         <button class="btn" id="resume">Resume</button>
       </div>
       <p style="color:var(--muted);font-size:13px;margin:0">Progress saves automatically in this browser${account.enabled ? ', and to your account when you are signed in' : ''}. Press <kbd>F2</kbd> for developer tools.</p>
     </div>`;
     const b = this.body;
     this.renderAccount(b.querySelector('#acct-set'));
+    b.querySelector('#open-lb')?.addEventListener('click', () => this.openPanel('leaderboard', { title: 'Leaderboard' }));
     if (!this.acctHook) this.acctHook = bus.on('account', () => { const a = this.panel && this.body.querySelector('#acct-set'); if (a) this.renderAccount(a); });
     const set = (k, v) => { s[k] = v; markDirty(); bus.emit('settings', k); };
     b.querySelector('#rf').addEventListener('change', (e) => set('reduceFlashing', e.target.checked));
