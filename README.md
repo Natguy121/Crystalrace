@@ -132,8 +132,8 @@ If the fonts can't be reached the game falls back to Georgia and Arial.
 
 ## Accounts and cloud saves (Firebase)
 
-Accounts are off until you add a Firebase config. With it, players can create an account
-(name, email, password), sign in from the start screen or the menu, and their progress saves
+Accounts are off until you add a Firebase config. With it, players can create a player
+(username and password), sign in from the start screen or the menu, and their progress saves
 to Firestore and follows them between devices. Without it the game saves only in the browser.
 
 1. In the [Firebase console](https://console.firebase.google.com) create a project and add a
@@ -155,7 +155,9 @@ to Firestore and follows them between devices. Without it the game saves only in
    ```
 5. Run `npm run build`, then commit and push.
 
-Each player is one document, `players/{uid}`, with `name`, `coins`, `lifetimeCoins`,
+Usernames are 3 to 16 letters, numbers or `_`. Firebase Auth needs an email, so each
+username is stored as `username@players.crystalrace.game`, a placeholder that never receives
+mail (so there is no password reset by email). Each player is one document, `players/{uid}`, with `name`, `coins`, `lifetimeCoins`,
 `racesWon`, `savedAt` and `save` (the full game state as JSON). When a player signs in, the
 newer of the cloud save and the browser save wins. Firebase is loaded from Google's CDN
 (`www.gstatic.com/firebasejs`) only when a config is set.

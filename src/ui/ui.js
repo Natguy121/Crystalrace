@@ -588,28 +588,23 @@ export class UI {
     }
     const up = mode === 'up';
     el.innerHTML = `<form class="acct-form" autocomplete="on">
-      <b class="acct-title">${up ? 'Create an account' : 'Sign in to save your progress'}</b>
-      ${up ? '<input id="ac-name" placeholder="Player name" maxlength="20" autocomplete="nickname">' : ''}
-      <input id="ac-email" type="email" placeholder="Email" autocomplete="email">
-      <input id="ac-pass" type="password" placeholder="Password" autocomplete="${up ? 'new-password' : 'current-password'}">
+      <b class="acct-title">${up ? 'Create a player' : 'Sign in to save your progress'}</b>
+      <input id="ac-name" placeholder="Username" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false">
+      <input id="ac-pass" type="password" placeholder="Password (6+ characters)" autocomplete="${up ? 'new-password' : 'current-password'}">
       <p class="acct-err" id="ac-err"></p>
-      <div class="acct-btns"><button class="btn" type="submit">${up ? 'Create account' : 'Sign in'}</button>
-        <button class="btn-ghost" type="button" id="ac-switch">${up ? 'I have an account' : 'Create account'}</button>
-        ${up ? '' : '<button class="link" type="button" id="ac-forgot">Forgot password?</button>'}</div>
+      <div class="acct-btns"><button class="btn" type="submit">${up ? 'Create player' : 'Sign in'}</button>
+        <button class="btn-ghost" type="button" id="ac-switch">${up ? 'I have a player' : 'New player'}</button></div>
     </form>`;
     const err = el.querySelector('#ac-err');
     const val = (id) => (el.querySelector(id)?.value || '').trim();
     el.querySelector('#ac-switch').addEventListener('click', () => this.renderAccount(el, up ? 'in' : 'up'));
-    el.querySelector('#ac-forgot')?.addEventListener('click', async () => {
-      try { await account.resetPassword(val('#ac-email')); err.textContent = 'Check your email for a reset link.'; } catch (e) { err.textContent = authMessage(e); }
-    });
     el.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      err.textContent = up ? 'Creating your account…' : 'Signing in…';
+      err.textContent = up ? 'Creating your player…' : 'Signing in…';
       try {
-        if (up) await account.signUp(val('#ac-name'), val('#ac-email'), el.querySelector('#ac-pass').value);
-        else await account.signIn(val('#ac-email'), el.querySelector('#ac-pass').value);
-        this.toast(up ? 'Account created. Your progress now saves online.' : 'Signed in');
+        if (up) await account.signUp(val('#ac-name'), el.querySelector('#ac-pass').value);
+        else await account.signIn(val('#ac-name'), el.querySelector('#ac-pass').value);
+        this.toast(up ? 'Player created. Your progress now saves online.' : 'Signed in');
       } catch (x) { err.textContent = authMessage(x); }
     });
     // Typing in the form must not move the player.

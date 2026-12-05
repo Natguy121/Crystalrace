@@ -83,22 +83,32 @@ export const account = {
     } catch (e) { console.warn('Cloud save failed', e); }
   },
 
-  async signUp(name, email, password) {
+  // Players join with a username and password. Firebase Auth needs an email,
+  // so each username maps to a private placeholder address no one receives mail at.
+  async signUp(username, password) {
+    const name = checkName(username);
     const { auth, A } = this.fb;
-    const cred = await auth.createUserWithEmailAndPassword(A, email, password);
-    if (name) await auth.updateProfile(cred.user, { displayName: name });
-    if (this.user) this.user.name = name || this.user.name;
+    const cred = await auth.createUserWithEmailAndPassword(A, nameToEmail(name), password);
+    await auth.updateProfile(cred.user, { displayName: name });
+    if (this.user) this.user.name = name;
     await this.push(true);
     bus.emit('account');
   },
-  async signIn(email, password) { await this.fb.auth.signInWithEmailAndPassword(this.fb.A, email, password); },
+  async signIn(username, password) { await this.fb.auth.signInWithEmailAndPassword(this.fb.A, nameToEmail(checkName(username)), password); },
   async signOut() { await this.push(true); await this.fb.auth.signOut(this.fb.A); },
-  async resetPassword(email) { await this.fb.auth.sendPasswordResetEmail(this.fb.A, email); },
 };
 
 // Cloud saves follow local saves.
 bus.on('saved', () => account.push());
 setInterval(() => { if (account.pending) account.push(); }, 5000);
+
+const DOMAIN = 'players.crystalrace.game';
+const nameToEmail = (name) => `${name.toLowerCase()}@${DOMAIN}`;
+function checkName(raw) {
+  const name = (raw || '').trim();
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) throw { code: 'app/bad-username' };
+  return name;
+}
 
 /** Friendly text for Firebase auth errors. */
 export function authMessage(e) {
@@ -107,10 +117,10 @@ export function authMessage(e) {
     'auth/invalid-email': 'That email address doesn’t look right.',
     'auth/missing-password': 'Enter a password.',
     'auth/weak-password': 'Use a password of at least 6 characters.',
-    'auth/email-already-in-use': 'An account already uses that email. Sign in instead.',
-    'auth/invalid-credential': 'Wrong email or password.',
-    'auth/user-not-found': 'No account with that email.',
-    'auth/wrong-password': 'Wrong email or password.',
+    'auth/email-already-in-use': 'That username is taken. Pick another, or sign in.',
+    'auth/invalid-credential': 'Wrong username or password.',
+    'auth/user-not-found': 'No player with that username.',
+    'auth/wrong-password': 'Wrong username or password.',
     'auth/too-many-requests': 'Too many tries. Wait a minute and try again.',
     'auth/network-request-failed': 'No connection. Check your internet and try again.',
   })[c] || (e && e.message) || 'Something went wrong.';
