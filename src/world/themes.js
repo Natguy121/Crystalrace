@@ -9,7 +9,7 @@ import { seeded } from '../core/rng.js';
 
 /** Rock-surface settings per world (see the theme uniforms in makeRockMaterial). */
 export const SURFACES = [
-  { ice: 0, iceCol: [1, 1, 1], cover: 0, coverCol: [1, 1, 1], vein: 0.7, veinCol: [3.0, 0.9, 0.15] },
+  { ice: 0, iceCol: [1, 1, 1], cover: 0, coverCol: [1, 1, 1], vein: 0.35, veinCol: [3.0, 0.9, 0.15] },
   { ice: 0.85, iceCol: [0.55, 0.78, 1.0], cover: 1, coverCol: [0.93, 0.97, 1.0], vein: 0, veinCol: [0.4, 0.9, 1.6] },
   { ice: 0, iceCol: [1, 1, 1], cover: 1, coverCol: [0.22, 0.5, 0.14], vein: 0.2, veinCol: [0.3, 1.6, 0.6] },
   { ice: 0.6, iceCol: [0.13, 0.07, 0.2], cover: 0, coverCol: [1, 1, 1], vein: 0.7, veinCol: [1.6, 0.4, 2.6] },

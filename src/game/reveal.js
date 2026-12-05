@@ -32,7 +32,7 @@ function beamMaterial(color, opacity = 1) {
         float streak = 0.65 + 0.35 * sin(vUv.x * 40.0 + vUv.y * 6.0 - uTime * 6.0);
         float fade = smoothstep(0.0, 0.15, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
         float a = edge * streak * fade * uOpacity;
-        gl_FragColor = vec4(uColor * a * 2.0, a);
+        gl_FragColor = vec4(uColor * a * 0.9, a);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   });
@@ -85,7 +85,7 @@ export class RevealDirector {
   flash(color = '#ffffff', amount = 0.8) {
     const c = new THREE.Color(color);
     this.flashCol = c;
-    this.flashAmt = Math.max(this.flashAmt, amount * (this.reduce ? 0.15 : 1));
+    this.flashAmt = Math.max(this.flashAmt, Math.min(0.45, amount) * (this.reduce ? 0.15 : 1));
   }
   glitch(a) { this.glitchAmt = Math.max(this.glitchAmt, a * (this.reduce ? 0.1 : 1)); }
 
@@ -116,6 +116,7 @@ export class RevealDirector {
    * info = { ore, variant, luck, value, origin, firstTier, skippable }
    */
   play(info) {
+    this.ctx.onReveal?.(true);
     const { ctx } = this;
     this.info = info;
     this.reduce = ctx.settings().reduceFlashing;
@@ -307,6 +308,7 @@ export class RevealDirector {
     u.uFlash.value.w = 0; u.uGlitch.value = 0; u.uCrack.value = 0; u.uMirror.value = 0; u.uFade.value = 0; u.uTint.value.w = 0; u.uDesat.value = 0; u.uWarp.value = 0;
     ctx.post.setDOF(0);
     ctx.setWorldVisible(true);
+    ctx.onReveal?.(false);
     ctx.setLanternDim(1);
     ctx.rockMat.userData.uniforms.uWire.value = 0;
     ctx.rockMat.userData.uniforms.uUnmake.value = 0;
@@ -543,12 +545,12 @@ export class RevealDirector {
     }
     const sun = this.light('#fff2d0', 0, 30, V(this.P.x, this.P.y + 6, this.P.z));
     this.at(0, () => { audio.choir(60, 5, 0.3); audio.rumble(1.2, 0.4); this.shake(0.25); });
-    this.during(0, 1.5, (k) => { beams.forEach((b, i) => { b.material.uniforms.uOpacity.value = ease.out(clamp01(k * 1.5 - i * 0.08)) * 0.9; }); sun.intensity = 60 * k; this.ctx.setLanternDim(1 - 0.4 * k); });
+    this.during(0, 1.5, (k) => { beams.forEach((b, i) => { b.material.uniforms.uOpacity.value = ease.out(clamp01(k * 1.5 - i * 0.08)) * 0.4; }); sun.intensity = 18 * k; this.ctx.setLanternDim(1 - 0.4 * k); });
     this.during(0, 5, (k, dt, t) => {
       beams.forEach((b) => { b.material.uniforms.uTime.value = t; });
       if (Math.random() < 0.6) {
         const p = this.P.clone().add(V((Math.random() - 0.5) * 5, 3.5 + Math.random() * 2, (Math.random() - 0.5) * 5));
-        const i = this.ctx.feathers.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 0.3, -0.5, (Math.random() - 0.5) * 0.3, { size: 0.18, life: 5, color: [2.4, 2.2, 1.6], spin: (Math.random() - 0.5) * 2, drag: 0.4 });
+        const i = this.ctx.feathers.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 0.3, -0.5, (Math.random() - 0.5) * 0.3, { size: 0.18, life: 5, color: [1.4, 1.3, 1.0], spin: (Math.random() - 0.5) * 2, drag: 0.4 });
         void i;
       }
     });
@@ -558,7 +560,7 @@ export class RevealDirector {
     this.during(1.4, 4.2, (k, dt, t) => { g.position.copy(this.P).add(V(0, 3.5 * (1 - ease.inOut(k)), 0)); g.rotation.y = t; this.camLook.copy(g.position); });
     this.at(4.2, () => { this.flash('#fff6d8', 0.45); this.ring({ color: '#ffe8a0', to: 3.5, dur: 0.9, thickness: 0.04 }); this.burst(this.P, 120, { speed: 3, size: 0.08, life: 1.6, drag: 1.4, color: () => [3, 2.6, 1.6] }); });
     this.during(4.2, 5, (k) => { this.camPos.copy(this.P).addScaledVector(this.fwd, -2.0).add(V(0, 0.2, 0)); });
-    this.tierGlow(1, 5, 14, '#ffe6a0');
+    this.tierGlow(1, 5, 6, '#ffe6a0');
     return 5;
   }
 

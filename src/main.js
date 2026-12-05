@@ -97,6 +97,10 @@ async function boot() {
   let worldNow = -1;
   let worldDecor = null;
   let worldVisible = true;
+  let worldExposure = 1.7;
+  let revealing = false;
+  // Reveal animations were made for a darker scene: tone it down while they play.
+  const onReveal = (on) => { revealing = on; renderer.toneMappingExposure = on ? 1.0 : worldExposure; };
   let unlockedNow = unlockedWorld(state);
   let worldFog = 0.016;
   const applyWorld = (announce) => {
@@ -122,7 +126,8 @@ async function boot() {
     if (scene.fog.density > 0) scene.fog.density = worldFog;
     hemi.color.setHex(w.hemi);
     hemi.groundColor.setHex(w.ground);
-    renderer.toneMappingExposure = w.exposure;
+    worldExposure = w.exposure;
+    if (!revealing) renderer.toneMappingExposure = w.exposure;
     for (const l of props.lanterns) {
       if (l.light) l.light.color.setHex(w.lantern);
       l.shaft?.material?.uniforms?.uColor?.value.setHex(w.lantern);
@@ -208,6 +213,7 @@ async function boot() {
     worldVisible = v;
     for (const o of worldObjects) o.visible = v;
     if (worldDecor) worldDecor.group.visible = v;
+
     crystals.crystals.forEach((c) => { c.group.visible = v; });
     dust.points.visible = v;
     pet.setVisible(v);
@@ -229,7 +235,7 @@ async function boot() {
   };
   const settings = () => state.settings;
 
-  const reveal = new RevealDirector({ scene, camera, post, sparks, smoke, feathers, debris: rockDebris, rockMat, ui, settings, quality: q, setWorldVisible, setLanternDim, setPropsVisible });
+  const reveal = new RevealDirector({ scene, camera, post, sparks, smoke, feathers, debris: rockDebris, rockMat, ui, settings, quality: q, setWorldVisible, setLanternDim, setPropsVisible, onReveal });
   const forge = new ForgeScene({ scene, camera, anchors: hub.anchors, sparks, smoke, quality: q, settings, post });
 
   // ------------------------------------------------------------ flow
