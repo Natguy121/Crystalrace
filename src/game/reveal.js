@@ -469,7 +469,7 @@ export class RevealDirector {
 
   // ------------------------------------------------------------ scripts
   script(i) {
-    const s = [this.common, this.uncommon, this.rare, this.epic, this.legendary, this.mythic, this.divine, this.secret, this.impossible, this.illuminati, this.celestial, this.cosmic, this.ancient, this.forbidden, this.realityBreaking, this.developer, this.unknown, this.transcendent, this.omniversal][i];
+    const s = [this.common, this.uncommon, this.rare, this.epic, this.legendary, this.mythic, this.divine, this.secret, this.impossible, this.illuminati, this.celestial, this.cosmic, this.ancient, this.forbidden, this.realityBreaking, this.developer, this.unknown, this.transcendent, this.omniversal, this.eternal, this.infinite, this.primordial, this.abyssal, this.astral, this.chaotic, this.sovereign, this.paradox, this.singularity, this.absolute][i];
     return s.call(this);
   }
 
@@ -1376,5 +1376,392 @@ export class RevealDirector {
     });
     this.addCleanup(() => { this.ctx.setPropsVisible(true); });
     return 15;
+  }
+
+  // ---------------------------------------------------- realms (tiers 20-29)
+  /** A big sphere around the presentation point drawn by a custom shader body.
+   *  The shader gets vD (direction), uT (time), uO (opacity) and must set vec3 c. */
+  realm(body, radius = 70) {
+    const m = this.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), new THREE.ShaderMaterial({
+      uniforms: { uT: { value: 0 }, uO: { value: 0 }, uK: { value: 0 } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `uniform float uT; uniform float uO; uniform float uK; varying vec3 vD;
+        float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719)))*43758.5453); }
+        void main(){ vec3 c = vec3(0.0); ${body} gl_FragColor = vec4(c, uO); }`,
+      side: THREE.BackSide, transparent: true, depthWrite: false,
+    })));
+    m.position.copy(this.P);
+    m.renderOrder = -10;
+    this.during(0, 60, (k, dt, t) => { m.material.uniforms.uT.value = t; });
+    return m;
+  }
+
+  /** Fade to black at t, swap the cave for a realm, fade back in. */
+  enterRealm(t, realm, fade = 0.8) {
+    const u = this.ctx.post.u;
+    this.during(t, t + fade, (k) => { u.uFade.value = k; });
+    this.at(t + fade, () => { this.ctx.setWorldVisible(false); realm.material.uniforms.uO.value = 1; });
+    this.during(t + fade, t + fade * 2, (k) => { u.uFade.value = 1 - k; });
+    this.addCleanup(() => { this.ctx.setWorldVisible(true); u.uFade.value = 0; u.uWarp.value = 0; u.uTint.value.w = 0; u.uDesat.value = 0; u.uMirror.value = 0; });
+    return t + fade * 2;
+  }
+
+  spin(t0, t1, speed = 1.2) { this.during(t0, t1, (k, dt, t) => { this.model.group.rotation.y = t * speed; }); }
+
+  showOre(scale = 1) { const g = this.model.group; g.position.copy(this.P); g.scale.setScalar(this.oreScale * scale); g.visible = true; }
+
+  colBurst(pos, n, col, o = {}) { const c = new THREE.Color(col); this.burst(pos, n, { speed: 4, size: 0.09, life: 1.4, drag: 1.3, color: () => [c.r * 3, c.g * 3, c.b * 3], ...o }); }
+
+  /** The common ending: shockwave, rings, slow orbit. */
+  climax(t, end, cols) {
+    this.at(t, () => {
+      audio.boom(1, 30); audio.shockwave(); audio.choir(60, 5, 0.22); audio.sparkle(24, 0.35);
+      this.flash(cols[0], 0.45); this.shake(0.9); this.showOre();
+      cols.forEach((c, i) => this.at(this.t + i * 0.12, () => this.ring({ color: c, to: 4 + i * 1.6, dur: 1.2, thickness: 0.035, axis: i % 2 ? 'view' : 'y' })));
+      cols.forEach((c) => this.colBurst(this.P, 120, c, { speed: 5 }));
+    });
+    this.orbit(t, end, { radius: 2.6, height: 0.35, turns: 0.35 });
+    this.spin(t, end);
+  }
+
+  // Eternal: time stops. Giant clock rings tick around you, sand pours up out
+  // of the floor into an hourglass and the ore forms from the falling sand.
+  eternal() {
+    const fo = this.fakeout(1.4);
+    const realm = this.realm(`float h = vD.y*0.5+0.5; c = mix(vec3(0.12,0.06,0.02), vec3(0.45,0.25,0.08), h); float r = length(vD.xz); float ticks = step(0.97, fract(atan(vD.x,vD.z)/6.2832*60.0)) * smoothstep(0.3,0.0,abs(vD.y)); c += vec3(1.0,0.7,0.3)*ticks*0.6; c *= 0.6;`);
+    const s0 = this.enterRealm(fo, realm);
+    const rings = [];
+    for (let i = 0; i < 4; i++) {
+      const r = new THREE.Group();
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(1.4 + i * 0.9, 0.03, 8, 120), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.4, 0.5), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+      r.add(torus);
+      for (let j = 0; j < 12; j++) { const tk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.25, 0.05), torus.material); const a = (j / 12) * Math.PI * 2; tk.position.set(Math.cos(a) * (1.4 + i * 0.9), Math.sin(a) * (1.4 + i * 0.9), 0); tk.rotation.z = a + Math.PI / 2; r.add(tk); }
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.4 + i * 0.9, 0.04), torus.material); hand.geometry.translate(0, (1.4 + i * 0.9) / 2, 0); r.add(hand); r.userData.hand = hand;
+      r.position.copy(this.P); r.lookAt(this.P.clone().addScaledVector(this.fwd, -5)); r.scale.setScalar(0.001);
+      this.add(r); rings.push(r);
+    }
+    this.at(fo, () => { audio.setMusic('silent'); this.timeScale = 0.2; });
+    this.during(s0, s0 + 1.5, (k) => { rings.forEach((r, i) => r.scale.setScalar(Math.max(0.001, ease.back(clamp01(k * 1.5 - i * 0.15))))); });
+    let tick = 0;
+    this.during(s0, s0 + 8, (k, dt, t) => {
+      if (t > tick) { tick = t + 0.5; audio.tone(audio.out(null, 0.4, 0.4), { type: 'square', freq: tick % 1 < 0.5 ? 1800 : 1500, dur: 0.03, gain: 0.25 }); rings.forEach((r, i) => { r.userData.hand.rotation.z -= Math.PI / (6 + i * 3); }); }
+      rings.forEach((r, i) => { r.rotation.z += dt * 0.1 * (i % 2 ? -1 : 1) * (1 + k * 6); });
+      // sand rises then falls into the hourglass shape
+      for (let n = 0; n < 6; n++) { const a = Math.random() * 6.28, rr = 2 + Math.random() * 2; this.ctx.sparks.emit(this.P.x + Math.cos(a) * rr, this.floorY + 0.1, this.P.z + Math.sin(a) * rr, 0, 0.5, 0, { size: 0.05, life: 2.5, color: [2.4, 1.6, 0.6], attract: [this.P.x, this.P.y + 0.1, this.P.z, 1.8 + k * 3], drag: 1.2 }); }
+      this.camPos.copy(this.P).addScaledVector(this.fwd.clone().applyAxisAngle(V(0, 1, 0), k * 0.6), -4.2 + k * 1.4).add(V(0, 0.5 - k * 0.3, 0));
+      this.camLook.copy(this.P);
+    });
+    this.during(s0 + 2, s0 + 8, (k) => { const g = this.model.group; g.position.copy(this.P); g.scale.setScalar(this.oreScale * Math.max(0.001, ease.in(k)) * 0.8); });
+    this.at(s0 + 7.2, () => { this.timeScale = 1; audio.riser(0.8, 0.4, 200, 3000); });
+    this.during(s0 + 7.2, s0 + 8, (k) => { rings.forEach((r) => r.scale.setScalar(1 + k * 4)); rings.forEach((r) => r.children.forEach((c) => { c.material.opacity = 0.85 * (1 - k); })); });
+    this.climax(s0 + 8, 16, ['#ff9f1c', '#ffe2a8', '#ffcf5a']);
+    this.addCleanup(() => { this.timeScale = 1; });
+    this.tierGlow(fo, 16, 10);
+    return 16;
+  }
+
+  // Infinite: you fall down an endless tunnel of glowing rings that never ends,
+  // then an infinity sign is drawn in light and the ore drops out of its centre.
+  infinite() {
+    const fo = this.fakeout(1.2);
+    const u = this.ctx.post.u;
+    const realm = this.realm(`c = vec3(0.0,0.03,0.025) + vec3(0.1,0.5,0.4)*pow(max(0.0, dot(vD, vec3(0.0,-1.0,0.0))),8.0);`);
+    const s0 = this.enterRealm(fo, realm, 0.6);
+    const N = 40, rings = [];
+    const down = V(0, -1, 0);
+    for (let i = 0; i < N; i++) {
+      const c = new THREE.Color().setHSL(0.42 + (i % 8) * 0.02, 1, 0.55).multiplyScalar(2.2);
+      const r = this.add(new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.04, 6, 64), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })));
+      r.rotation.x = Math.PI / 2; rings.push(r);
+    }
+    let depth = 0;
+    this.during(s0, s0 + 7, (k, dt, t) => {
+      depth += dt * (4 + k * 18);
+      rings.forEach((r, i) => { const y = ((i * 1.2 - depth) % (N * 1.2) + N * 1.2) % (N * 1.2); r.position.set(this.P.x + Math.sin(i * 0.4 + t) * 0.3, this.P.y - y, this.P.z + Math.cos(i * 0.4 + t) * 0.3); r.rotation.z = t * 0.5 + i * 0.2; r.material.opacity = 0.8 * clamp01(1 - y / (N * 1.2)); });
+      this.camPos.copy(this.P).add(V(0, 1.2, 0)); this.camLook.copy(this.P).addScaledVector(down, 10).addScaledVector(this.fwd, 0.01);
+      this.fov = this.ctx.settings().fov + 25 * k; u.uWarp.value = 0.3 * k;
+      if (Math.random() < 0.3) audio.chime(Math.floor(Math.random() * 12), 0.08);
+    });
+    this.at(s0, () => { audio.riser(7, 0.3, 100, 1600); audio.setWind(0.6); });
+    // infinity sign
+    const fig = s0 + 7;
+    this.at(fig, () => { rings.forEach((r) => { r.visible = false; }); u.uWarp.value = 0; this.flash('#7cffcb', 0.35); audio.boom(0.7, 50); audio.setWind(0.1); });
+    this.during(fig, fig + 3, (k) => {
+      this.fov = this.ctx.settings().fov;
+      this.camPos.copy(this.P).addScaledVector(this.fwd, -4).add(V(0, 0.2, 0)); this.camLook.copy(this.P);
+      for (let n = 0; n < 8; n++) {
+        const a = (k * 2 + n * 0.01) * Math.PI * 2; const d = 1 + Math.sin(a) ** 2;
+        const x = 1.6 * Math.cos(a) / d, y = 1.6 * Math.sin(a) * Math.cos(a) / d;
+        const p = this.P.clone().addScaledVector(this.side, x).add(V(0, y, 0));
+        this.ctx.sparks.emit(p.x, p.y, p.z, 0, 0, 0, { size: 0.09, life: 2.5, color: [0.6, 3, 2.2] });
+      }
+    });
+    this.during(fig + 2, fig + 3.5, (k) => { const g = this.model.group; g.position.copy(this.P).add(V(0, 2 * (1 - ease.out(k)), 0)); g.scale.setScalar(this.oreScale * Math.max(0.001, k)); });
+    this.climax(fig + 3.5, 16, ['#7cffcb', '#e0fff4', '#3affb0', '#a0fff0']);
+    this.tierGlow(fo, 16, 10);
+    return 16;
+  }
+
+  // Primordial: the sky burns red, meteors rain down and crater the ground, the
+  // floor cracks open into lava and a molten ore rises out of the planet's core.
+  primordial() {
+    const fo = this.fakeout(1.3);
+    const u = this.ctx.post.u;
+    const realm = this.realm(`float h = vD.y*0.5+0.5; c = mix(vec3(0.5,0.05,0.0), vec3(0.08,0.0,0.02), h); float n = h3(floor(vD*40.0+vec3(0.0,uT*0.5,0.0))); c += vec3(1.0,0.3,0.0)*step(0.995,n)*smoothstep(0.4,0.9,h); c += vec3(0.8,0.2,0.0)*pow(1.0-h,6.0)*(0.6+0.4*sin(uT*3.0+vD.x*10.0));`);
+    const s0 = this.enterRealm(fo, realm);
+    const lava = this.add(new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uK: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'uniform float uT; uniform float uK; varying vec2 vU; void main(){ float r = length(vU); float cr = abs(sin(atan(vU.y,vU.x)*7.0 + r*2.0)) ; float crack = smoothstep(0.08,0.0, cr*0.3) * step(r, uK*6.0); vec3 rock = vec3(0.08,0.03,0.02); vec3 lv = mix(vec3(1.4,0.25,0.0), vec3(2.2,1.2,0.2), 0.5+0.5*sin(uT*4.0+r*3.0)); float pool = smoothstep(1.4*uK, 0.6*uK, r); gl_FragColor = vec4(mix(rock, lv, max(crack, pool)), 1.0); }' })));
+    lava.rotation.x = -Math.PI / 2; lava.position.set(this.P.x, this.floorY + 0.02, this.P.z); lava.visible = false;
+    this.at(s0 - 0.8, () => { lava.visible = true; });
+    this.during(s0, 16, (k, dt, t) => { lava.material.uniforms.uT.value = t; });
+    this.at(fo, () => { audio.rumble(6, 0.7); });
+    // meteors
+    for (let i = 0; i < 9; i++) {
+      const t0 = s0 + 0.3 + i * 0.55;
+      const a = Math.random() * 6.28, rr = 1.5 + Math.random() * 3.5;
+      const hit = V(this.P.x + Math.cos(a) * rr, this.floorY, this.P.z + Math.sin(a) * rr);
+      const from = hit.clone().add(V(-6 + Math.random() * 3, 14, -4));
+      this.during(t0, t0 + 0.6, (k) => { const p = from.clone().lerp(hit, k); for (let n = 0; n < 4; n++) this.ctx.sparks.emit(p.x, p.y, p.z, (Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5), { size: 0.25 - n * 0.04, life: 0.5, color: [4, 1.2 + n * 0.3, 0.2] }); });
+      this.at(t0 + 0.6, () => { audio.boom(0.6, 40 + i * 3); this.shake(0.6); this.burst(hit, 60, { speed: 4, up: 3, size: 0.1, life: 1.2, gravity: 6, color: () => [4, 1.2, 0.2] }); this.ring({ pos: hit.clone().add(V(0, 0.05, 0)), color: '#ff6a20', to: 2.2, dur: 0.6 }); });
+    }
+    this.during(s0, s0 + 6, (k) => { this.camPos.copy(this.P).addScaledVector(this.fwd, -5 + k).add(V(0, 2.4 - k, 0)); this.camLook.copy(this.P).add(V(0, -0.4, 0)); });
+    // ground cracks, lava pool, ore rises
+    const cr = s0 + 5.6;
+    this.during(cr, cr + 2.5, (k) => { lava.material.uniforms.uK.value = ease.inOut(k); this.shakeAmt = Math.max(this.shakeAmt, 0.3); });
+    this.at(cr, () => { audio.rumble(3, 1); u.uTint.value.set(1, 0.5, 0.3, 0.2); });
+    this.during(cr + 2, cr + 5, (k, dt, t) => {
+      const g = this.model.group; g.position.set(this.P.x, this.floorY - 0.6 + (this.P.y - this.floorY + 0.6) * ease.out(k), this.P.z); g.scale.setScalar(this.oreScale); g.rotation.y = t;
+      this.camPos.copy(this.P).addScaledVector(this.fwd, -3).add(V(0, 0.2, 0)); this.camLook.copy(g.position);
+      if (Math.random() < 0.8) this.ctx.sparks.emit(this.P.x + (Math.random() - 0.5), this.floorY + 0.1, this.P.z + (Math.random() - 0.5), 0, 2 + Math.random() * 2, 0, { size: 0.1, life: 0.9, gravity: 3, color: [4, 1.5, 0.2] });
+    });
+    this.climax(cr + 5, 16, ['#ff4a12', '#ffc27a', '#ff8a00']);
+    this.tierGlow(fo, 16, 14);
+    return 16;
+  }
+
+  // Abyssal: the cave floods. You sink through dark water past light rays and
+  // bubbles, something enormous glows in the deep, and the ore rises from it.
+  abyssal() {
+    const fo = this.fakeout(1.3);
+    const u = this.ctx.post.u;
+    const realm = this.realm(`float h = vD.y*0.5+0.5; c = mix(vec3(0.0,0.01,0.04), vec3(0.02,0.18,0.35), pow(h,2.0)); float ca = sin(vD.x*30.0+uT*1.3+sin(vD.z*20.0+uT))*sin(vD.z*25.0-uT*1.1); c += vec3(0.1,0.4,0.6)*smoothstep(0.6,1.0,ca)*smoothstep(0.6,1.0,h); float ray = pow(max(0.0,sin(atan(vD.x,vD.z)*9.0+uT*0.2)),12.0)*smoothstep(0.3,1.0,h); c += vec3(0.1,0.35,0.5)*ray*0.6; c += vec3(0.1,0.5,1.0)*uK*pow(max(0.0,-vD.y),5.0);`);
+    this.at(fo, () => { audio.setWind(0.4); audio.noise(audio.out(null, 0.6, 0.6), { buffer: 'brown', dur: 3, gain: 0.5, type: 'lowpass', freq: 400 }); });
+    this.during(fo, fo + 1.6, (k) => { u.uTint.value.set(0.2, 0.6, 1, 0.5 * k); u.uBlur && (u.uBlur.value = 0.5 * k); });
+    const s0 = this.enterRealm(fo + 0.6, realm, 0.6);
+    this.during(s0, s0 + 7, (k, dt) => {
+      this.camPos.copy(this.P).addScaledVector(this.fwd, -3.5).add(V(0, 3 - k * 3, 0));
+      this.camLook.copy(this.P).add(V(0, -2 + k * 2, 0));
+      for (let n = 0; n < 3; n++) this.ctx.sparks.emit(this.P.x + (Math.random() - 0.5) * 6, this.P.y - 3, this.P.z + (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 0.2, 1 + Math.random(), (Math.random() - 0.5) * 0.2, { size: 0.05 + Math.random() * 0.06, life: 4, color: [0.6, 1.4, 2.2] });
+      realm.material.uniforms.uK.value = k;
+      u.uWarp.value = 0.08 + Math.sin(this.t * 2) * 0.04;
+    });
+    this.at(s0 + 2, () => audio.roar('big', null, 0.6));
+    // The giant eye in the deep.
+    const eye = this.add(new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({ uniforms: { uO: { value: 0 }, uT: { value: 0 } }, vertexShader: 'varying vec3 vN; void main(){ vN = normal; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'uniform float uO; uniform float uT; varying vec3 vN; void main(){ float d = length(vN.xy); float pupil = smoothstep(0.18,0.12, abs(vN.x)*(1.0+0.5*sin(uT))) * step(0.0, vN.z); vec3 c = mix(vec3(0.0,0.6,1.4), vec3(1.2,1.6,2.0), smoothstep(0.9,0.2,d)); c *= 1.0 - pupil; gl_FragColor = vec4(c*uO, uO); }', transparent: true, depthWrite: false })));
+    eye.position.copy(this.P).add(V(0, -6, 0)).addScaledVector(this.fwd, 4); eye.scale.setScalar(2.5); eye.visible = false;
+    this.during(s0 + 3, s0 + 7, (k, dt, t) => { eye.visible = true; eye.lookAt(this.ctx.camera.position); eye.material.uniforms.uO.value = Math.sin(k * Math.PI); eye.material.uniforms.uT.value = t * 3; });
+    this.during(s0 + 6, s0 + 9, (k, dt, t) => { const g = this.model.group; g.position.copy(this.P).add(V(0, -3 * (1 - ease.out(k)), 0)); g.scale.setScalar(this.oreScale * Math.max(0.001, k)); g.rotation.y = t; this.camLook.copy(g.position); });
+    this.during(s0 + 7, s0 + 9, () => { this.camPos.copy(this.P).addScaledVector(this.fwd, -3).add(V(0, 0.2, 0)); });
+    this.during(s0 + 9, s0 + 10, (k) => { u.uTint.value.w = 0.5 * (1 - k); if (u.uBlur) u.uBlur.value = 0.5 * (1 - k); });
+    this.climax(s0 + 9, 16, ['#1f8fff', '#7fe8ff', '#2affe0']);
+    this.tierGlow(fo, 16, 10);
+    return 16;
+  }
+
+  // Astral: you float into a night sky. Stars light up one by one and are drawn
+  // together with lines into a giant constellation that becomes the ore.
+  astral() {
+    const fo = this.fakeout(1.4);
+    const realm = this.add(new THREE.Mesh(new THREE.SphereGeometry(80, 48, 24), skyMaterial('night')));
+    realm.position.copy(this.P); realm.renderOrder = -10;
+    realm.material.uniforms.uOpacity = realm.material.uniforms.uOpacity; realm.material.uniforms.uO = realm.material.uniforms.uOpacity;
+    this.during(0, 30, (k, dt, t) => { realm.material.uniforms.uTime.value = t; });
+    const s0 = this.enterRealm(fo, realm);
+    const pts = [];
+    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; const r = 1.3 + (i % 2) * 0.9; pts.push(this.P.clone().add(V(0, 0.4, 0)).addScaledVector(this.side, Math.cos(a) * r).add(V(0, Math.sin(a) * r, 0)).addScaledVector(this.fwd, 2)); }
+    const lineMat = new THREE.LineBasicMaterial({ color: new THREE.Color(1.6, 1.2, 2.4), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending });
+    const geo = new THREE.BufferGeometry().setFromPoints([...pts, pts[0]]);
+    const line = this.add(new THREE.Line(geo, lineMat)); geo.setDrawRange(0, 0);
+    const stars = pts.map((p) => { const s = this.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkleSprite(), color: new THREE.Color(2, 1.7, 2.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }))); s.position.copy(p); s.scale.setScalar(0.001); return s; });
+    this.at(fo, () => { audio.choir(64, 10, 0.18); audio.setWind(0.15); });
+    stars.forEach((s, i) => { const t0 = s0 + 0.4 + i * 0.3; this.at(t0, () => audio.chime(i % 12, 0.2)); this.during(t0, t0 + 0.4, (k) => s.scale.setScalar(0.5 * ease.back(k))); });
+    this.during(s0 + 0.4, s0 + 5, (k, dt, t) => { geo.setDrawRange(0, Math.floor(k * (pts.length + 1))); stars.forEach((s, i) => { s.material.rotation = t + i; }); });
+    this.during(s0, s0 + 6, (k) => { this.camPos.copy(this.P).addScaledVector(this.fwd, -2.5 - k).add(V(0, -0.4 + k * 0.6, 0)); this.camLook.copy(this.P).addScaledVector(this.fwd, 2).add(V(0, 0.4, 0)); });
+    // the constellation collapses into the ore
+    const cc = s0 + 6;
+    this.at(cc, () => { audio.riser(1.5, 0.35, 400, 3000); });
+    this.during(cc, cc + 1.6, (k) => { const c = this.P.clone(); const e = ease.in(k); stars.forEach((s, i) => s.position.copy(pts[i]).lerp(c, e)); const arr = geo.attributes.position; pts.forEach((p, i) => { const q = p.clone().lerp(c, e); arr.setXYZ(i, q.x, q.y, q.z); }); arr.setXYZ(pts.length, ...pts[0].clone().lerp(c, e).toArray()); arr.needsUpdate = true; lineMat.opacity = 0.9 * (1 - k); this.camLook.copy(c); });
+    this.at(cc + 1.6, () => { stars.forEach((s) => { s.visible = false; }); line.visible = false; });
+    this.climax(cc + 1.6, 16, ['#b98cff', '#f0e2ff', '#7a8cff', '#ff9cf0']);
+    this.tierGlow(fo, 16, 10);
+    return 16;
+  }
+
+  // Chaotic: the world breaks apart. The screen tears, the camera spins, a storm
+  // of coloured fragments whirls around the ore in every direction then slams in.
+  chaotic() {
+    const fo = this.fakeout(1.0);
+    const u = this.ctx.post.u;
+    const realm = this.realm(`vec3 q = floor(vD*6.0 + vec3(floor(uT*4.0))); float n = h3(q); c = 0.5 + 0.5*cos(6.2832*(n + vec3(0.0,0.33,0.67)) + uT); c *= 0.25 * step(0.4, n);`);
+    const s0 = this.enterRealm(fo, realm, 0.4);
+    const frags = [];
+    for (let i = 0; i < 60; i++) {
+      const c = new THREE.Color().setHSL(Math.random(), 1, 0.55).multiplyScalar(1.8);
+      const m = this.add(new THREE.Mesh(new THREE.TetrahedronGeometry(0.1 + Math.random() * 0.25), new THREE.MeshBasicMaterial({ color: c })));
+      m.userData = { a: Math.random() * 6.28, b: Math.random() * 6.28, r: 1.5 + Math.random() * 3, s: (Math.random() - 0.5) * 6 };
+      frags.push(m);
+    }
+    this.at(fo, () => { audio.glitch(8, 0.35); audio.rumble(8, 0.5); });
+    let nextCut = 0;
+    this.during(s0, s0 + 7.5, (k, dt, t) => {
+      this.glitchAmt = Math.max(this.glitchAmt, 0.3 + 0.4 * Math.abs(Math.sin(t * 7)));
+      frags.forEach((m) => { const d = m.userData; d.a += dt * d.s * (1 + k * 2); d.b += dt * d.s * 0.7; const r = d.r * (1 - ease.in(k) * 0.85); m.position.copy(this.P).add(V(Math.sin(d.b) * Math.cos(d.a) * r, Math.cos(d.b) * r, Math.sin(d.b) * Math.sin(d.a) * r)); m.rotation.x += dt * 5; m.rotation.y += dt * 4; });
+      if (t > nextCut) { nextCut = t + 0.35 + Math.random() * 0.4; const a = Math.random() * 6.28; this.camPos.copy(this.P).add(V(Math.cos(a) * 3.5, (Math.random() - 0.3) * 2.5, Math.sin(a) * 3.5)); this.camLerp = 50; this.flash(new THREE.Color().setHSL(Math.random(), 1, 0.6).getStyle(), 0.18); audio.boom(0.3, 80 + Math.random() * 60); u.uMirror.value = Math.random() < 0.3 ? 1 : 0; }
+      this.camLook.copy(this.P);
+      this.fov = this.ctx.settings().fov + Math.sin(t * 9) * 12;
+    });
+    this.at(s0 + 7.5, () => { frags.forEach((m) => { m.visible = false; }); u.uMirror.value = 0; this.camLerp = 6; this.fov = this.ctx.settings().fov; });
+    this.climax(s0 + 7.5, 16, ['#ff1f6b', '#ffe14d', '#2affd0', '#7a5cff', '#ff8a00']);
+    this.tierGlow(fo, 16, 12);
+    return 16;
+  }
+
+  // Sovereign: a golden throne room. Banners unfurl, trumpets sound, a crown of
+  // light descends and the ore is crowned on a rising pedestal.
+  sovereign() {
+    const fo = this.fakeout(1.4);
+    const realm = this.realm(`float h = vD.y*0.5+0.5; float col = step(0.85, fract(atan(vD.x,vD.z)/6.2832*16.0)); c = mix(vec3(0.15,0.06,0.02), vec3(0.4,0.25,0.06), h) + vec3(0.6,0.45,0.1)*col*smoothstep(0.85,0.4,h)*0.5; c += vec3(1.0,0.8,0.3)*pow(h,12.0);`);
+    const s0 = this.enterRealm(fo, realm);
+    const ped = this.add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 1, 24), new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 1, roughness: 0.25, emissive: '#3a2400' })));
+    ped.position.set(this.P.x, this.floorY - 0.5, this.P.z);
+    const crown = new THREE.Group();
+    const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2, 0.6), transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    crown.add(new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 8, 48), gold)); crown.children[0].rotation.x = Math.PI / 2;
+    for (let i = 0; i < 8; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 6), gold); const a = (i / 8) * Math.PI * 2; sp.position.set(Math.cos(a) * 0.45, 0.15, Math.sin(a) * 0.45); crown.add(sp); }
+    this.add(crown); crown.position.copy(this.P).add(V(0, 8, 0));
+    const banners = [-1, 1].flatMap((s) => [0, 1, 2].map((j) => { const b = this.add(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 3, 1, 8), new THREE.MeshStandardMaterial({ color: '#8a0018', emissive: '#300008', side: THREE.DoubleSide }))); b.geometry.translate(0, -1.5, 0); b.position.copy(this.P).addScaledVector(this.side, s * (2.5 + j * 0.3)).addScaledVector(this.fwd, -1 + j * 2).add(V(0, 3.5, 0)); b.lookAt(this.P.clone().setY(b.position.y)); b.scale.y = 0.001; return b; }));
+    const fanfare = (i) => { [0, 4, 7, 12].forEach((n, j) => audio.tone(audio.out(null, 0.35, 0.4), { type: 'sawtooth', freq: 262 * Math.pow(2, (n + i) / 12), start: j * 0.12, dur: 0.5, gain: 0.12 })); };
+    this.at(s0, () => fanfare(0)); this.at(s0 + 1.2, () => fanfare(5)); this.at(s0 + 2.4, () => fanfare(7));
+    banners.forEach((b, i) => this.during(s0 + 0.2 + i * 0.25, s0 + 1.2 + i * 0.25, (k) => { b.scale.y = Math.max(0.001, ease.back(k)); }));
+    this.during(s0, s0 + 4, (k) => { this.camPos.copy(this.P).addScaledVector(this.fwd, -6 + k * 2).add(V(0, 1.5 - k, 0)); this.camLook.copy(this.P); });
+    this.during(s0 + 3, s0 + 6, (k, dt, t) => { ped.position.y = this.floorY - 0.5 + ease.out(k) * (this.P.y - this.floorY - 0.4); const g = this.model.group; g.position.copy(ped.position).add(V(0, 0.75, 0)); g.scale.setScalar(this.oreScale * Math.max(0.001, k)); g.rotation.y = t; });
+    this.at(s0 + 3, () => audio.rumble(3, 0.4));
+    this.during(s0 + 6, s0 + 9, (k, dt, t) => { crown.position.copy(this.model.group.position).add(V(0, 0.55 + 7 * (1 - ease.out(k)), 0)); crown.rotation.y = t; this.camPos.copy(this.P).addScaledVector(this.fwd, -3).add(V(0, 0.6, 0)); this.camLook.copy(crown.position).lerp(this.model.group.position, k); });
+    this.at(s0 + 9, () => { audio.choir(67, 6, 0.25); fanfare(12); });
+    this.during(s0 + 9, 17, (k, dt, t) => { crown.position.copy(this.model.group.position).add(V(0, 0.55 + Math.sin(t * 2) * 0.05, 0)); crown.rotation.y = t; });
+    this.at(s0 + 9, () => { this.oreScale *= 1; });
+    this.climax(s0 + 9, 17, ['#ffd700', '#fff8d0', '#ff3a3a']);
+    this.during(s0 + 9, 17, () => { this.model.group.position.copy(ped.position).add(V(0, 0.75, 0)); });
+    this.tierGlow(fo, 17, 12);
+    return 17;
+  }
+
+  // Paradox: the world flips upside down and turns negative. The ore appears as
+  // a reflection first, copies of it fly in from mirrored worlds and fuse.
+  paradox() {
+    const fo = this.fakeout(1.4);
+    const u = this.ctx.post.u;
+    const realm = this.realm(`vec3 d = vD; float ch = mod(floor(d.x*8.0+uT*0.3)+floor(d.y*8.0)+floor(d.z*8.0),2.0); c = mix(vec3(0.0,0.08,0.05), vec3(0.12,0.0,0.08), ch); c += vec3(0.0,0.6,0.35)*pow(max(0.0,abs(d.y)),20.0);`);
+    this.at(fo, () => { audio.glitch(1.2, 0.3); audio.riser(1.5, 0.3, 2000, 200); });
+    this.during(fo, fo + 1.5, (k) => { u.uMirror.value = k > 0.5 ? 1 : 0; u.uDesat.value = k; });
+    const s0 = this.enterRealm(fo + 1, realm, 0.5);
+    const clones = [];
+    for (let i = 0; i < 6; i++) { const m = buildOreModel(this.info.ore, this.info.variant.id, { transmission: false }); this.add(m.group); m.group.scale.setScalar(this.oreScale * 0.7); clones.push(m.group); }
+    this.during(s0, s0 + 6, (k, dt, t) => {
+      // camera turns upside down
+      const roll = Math.PI * ease.inOut(clamp01(k * 1.4));
+      this.camPos.copy(this.P).addScaledVector(this.fwd, -4).add(V(0, 0.4, 0));
+      this.camLook.copy(this.P).add(V(Math.sin(roll) * 0.001, 0, 0));
+      this.ctx.camera.up.set(Math.sin(roll) * this.side.x, Math.cos(roll), Math.sin(roll) * this.side.z);
+      clones.forEach((c, i) => { const a = (i / 6) * Math.PI * 2 + t * (i % 2 ? 0.8 : -0.8); const r = 3 * (1 - ease.in(clamp01((k - 0.4) / 0.6))) + 0.001; c.position.copy(this.P).add(V(Math.cos(a) * r, Math.sin(a * 2) * r * 0.4, Math.sin(a) * r)); c.rotation.set(t * (i + 1) * 0.3, -t, 0); });
+      if (Math.random() < 0.15) { u.uMirror.value = 1 - u.uMirror.value; audio.typeBlips?.(2); }
+    });
+    this.at(s0 + 6, () => { clones.forEach((c) => { c.visible = false; }); u.uMirror.value = 0; u.uDesat.value = 0; this.ctx.camera.up.set(0, 1, 0); this.glitch(1); });
+    this.addCleanup(() => { this.ctx.camera.up.set(0, 1, 0); });
+    this.climax(s0 + 6, 17, ['#00ffa0', '#ff3fb4', '#ffffff', '#00ffa0']);
+    this.tierGlow(fo, 17, 10);
+    return 17;
+  }
+
+  // Singularity: a black hole opens. Light bends around it, everything is pulled
+  // into its spinning disk, then it explodes outward in twin jets and the ore is left.
+  singularity() {
+    const fo = this.fakeout(1.6);
+    const u = this.ctx.post.u;
+    const space = this.add(new THREE.Mesh(new THREE.SphereGeometry(90, 48, 24), skyMaterial('space')));
+    space.position.copy(this.P); space.renderOrder = -10; space.material.uniforms.uO = space.material.uniforms.uOpacity;
+    const s0 = this.enterRealm(fo, space);
+    const C = this.P.clone().addScaledVector(this.fwd, 1.5).add(V(0, 0.4, 0));
+    const hole = this.add(new THREE.Mesh(new THREE.SphereGeometry(0.7, 32, 16), new THREE.MeshBasicMaterial({ color: '#000000' })));
+    hole.position.copy(C); hole.scale.setScalar(0.001);
+    const disk = this.add(new THREE.Mesh(new THREE.RingGeometry(0.85, 3, 96, 1), new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uO: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'uniform float uT; uniform float uO; varying vec2 vU; void main(){ float r = length(vU); float a = atan(vU.y,vU.x); float sw = 0.5+0.5*sin(a*6.0 - uT*6.0 + r*8.0); vec3 c = mix(vec3(2.4,1.2,3.0), vec3(3.0,0.6,1.6), sw) * smoothstep(3.0,1.0,r) * (0.5+sw); gl_FragColor = vec4(c*uO, uO*smoothstep(3.0,0.9,r)); }', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })));
+    disk.position.copy(C); disk.rotation.x = -Math.PI / 2 + 0.35;
+    this.at(s0, () => { audio.rumble(8, 0.8); audio.riser(7, 0.35, 60, 600); });
+    this.during(s0, s0 + 2, (k) => { hole.scale.setScalar(Math.max(0.001, ease.out(k))); disk.material.uniforms.uO.value = k; });
+    this.during(s0, s0 + 8, (k, dt, t) => {
+      disk.material.uniforms.uT.value = t;
+      u.uWarp.value = 0.15 + 0.35 * k;
+      for (let n = 0; n < 6; n++) { const a = Math.random() * 6.28, b = Math.random() * 3.14, r = 6 + Math.random() * 3; const c = new THREE.Color().setHSL(0.75 + Math.random() * 0.15, 1, 0.6); this.ctx.sparks.emit(C.x + Math.sin(b) * Math.cos(a) * r, C.y + Math.cos(b) * r * 0.5, C.z + Math.sin(b) * Math.sin(a) * r, 0, 0, 0, { size: 0.07, life: 1.6, color: [c.r * 3, c.g * 3, c.b * 3], attract: [C.x, C.y, C.z, 6 + k * 10], drag: 0.6 }); }
+      this.camPos.copy(C).addScaledVector(this.fwd, -4.5 + k * 1.5).add(V(Math.sin(t * 0.3) * 0.6, 0.8, 0));
+      this.camLook.copy(C);
+      this.fov = this.ctx.settings().fov + 18 * k;
+      this.shakeAmt = Math.max(this.shakeAmt, k * 0.35);
+    });
+    const ex = s0 + 8;
+    const jets = [1, -1].map((s) => { const j = this.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.35, 12, 24, 1, true), beamMaterial('#c98aff', 0))); j.position.copy(C).add(V(0, s * 6, 0)); if (s < 0) j.rotation.z = Math.PI; return j; });
+    this.at(ex, () => { audio.boom(1, 25); audio.shockwave(); this.flash('#ff8af7', 0.45); this.shake(1.2); hole.visible = false; u.uWarp.value = 0; this.fov = this.ctx.settings().fov + 30; this.burst(C, 400, { speed: 7, size: 0.1, life: 2, drag: 1, color: () => { const c = new THREE.Color().setHSL(0.72 + Math.random() * 0.2, 1, 0.6); return [c.r * 3, c.g * 3, c.b * 3]; } }); });
+    this.during(ex, ex + 2.5, (k) => { jets.forEach((j) => { j.material.uniforms.uOpacity.value = 0.6 * Math.sin(k * Math.PI); }); disk.material.uniforms.uO.value = 1 - k; disk.scale.setScalar(1 + k * 3); });
+    this.during(ex, 18, (k, dt) => { this.fov += (this.ctx.settings().fov - this.fov) * Math.min(1, dt * 2); });
+    this.climax(ex + 0.4, 18, ['#7a2bff', '#ff8af7', '#ffffff', '#3a1bff']);
+    this.tierGlow(fo, 18, 12);
+    return 18;
+  }
+
+  // Absolute: the end of everything. Every tier's colour flashes past in order,
+  // the world turns pure white, then a great prismatic tree of light grows out
+  // of nothing, blooms, and the ore is born at its heart in a final explosion.
+  absolute() {
+    const fo = this.fakeout(2.0);
+    const u = this.ctx.post.u;
+    const g = this.model.group;
+    const realm = this.realm(`float h = vD.y*0.5+0.5; c = vec3(0.9,0.9,0.95)*(0.25+0.1*h)*(1.0-uK) + (0.5+0.5*cos(6.2832*(h*0.6+uT*0.05+vec3(0.0,0.33,0.67))))*0.18*uK;`);
+    // Every tier flashes past.
+    const prev = TIERS.slice(0, -1);
+    const per = 0.16;
+    prev.forEach((t, i) => this.at(fo + i * per, () => { this.tierLight.color.set(t.color); this.tierLight.intensity = 12; this.flash(t.color, 0.2); audio.chime(i % 24 - 6, 0.12); this.ring({ pos: this.origin, color: t.color, to: 1 + i * 0.12, dur: 0.5, axis: 'view', thickness: 0.02 }); }));
+    const whiteAt = fo + prev.length * per;
+    this.at(whiteAt, () => { audio.setMusic('silent'); audio.riser(1.4, 0.4, 100, 4000); });
+    const s0 = this.enterRealm(whiteAt, realm, 1.0);
+    this.at(s0, () => { audio.heartbeat(3, 1.1); });
+    // Tree of light grows from the floor.
+    const branches = [];
+    const grow = (start, dir, len, depth, t0) => {
+      const end = start.clone().addScaledVector(dir, len);
+      branches.push({ start, end, t0, depth });
+      if (depth < 5) for (let i = 0; i < 2; i++) { const nd = dir.clone().applyAxisAngle(V(0, 1, 0), (i ? 1 : -1) * (1.2 + Math.random())).applyAxisAngle(this.side, (Math.random() - 0.3) * 0.9).normalize(); nd.y = Math.abs(nd.y) * 0.8 + 0.3; nd.normalize(); grow(end, nd, len * 0.72, depth + 1, t0 + 0.55); }
+    };
+    grow(V(this.P.x, this.floorY, this.P.z), V(0, 1, 0), 1.6, 0, s0 + 1);
+    this.during(s0 + 1, s0 + 6, (k, dt, t) => {
+      for (const b of branches) {
+        const kk = clamp01((t - b.t0) / 0.55); if (kk <= 0) continue;
+        for (let n = 0; n < 2; n++) { const p = b.start.clone().lerp(b.end, Math.random() * kk); const c = new THREE.Color().setHSL((b.depth / 6 + t * 0.1) % 1, 1, 0.65); this.ctx.sparks.emit(p.x, p.y, p.z, 0, 0.05, 0, { size: 0.06 + (5 - b.depth) * 0.012, life: 0.6, color: [c.r * 3, c.g * 3, c.b * 3] }); }
+      }
+      this.camPos.copy(this.P).addScaledVector(this.fwd.clone().applyAxisAngle(V(0, 1, 0), k * 1.2), -5).add(V(0, 1.2 + k, 0)); this.camLook.copy(this.P).add(V(0, 1 + k, 0));
+      realm.material.uniforms.uK.value = k;
+    });
+    branches.filter((b) => b.depth === 5).forEach((b, i) => this.at(b.t0 + 0.55, () => { if (i % 4 === 0) audio.chime(i % 12, 0.12); this.colBurst(b.end, 12, new THREE.Color().setHSL(Math.random(), 1, 0.6).getStyle(), { speed: 1, life: 1.5 }); }));
+    // Everything is pulled into the heart.
+    const pull = s0 + 6.2;
+    this.at(pull, () => { audio.riser(2, 0.45, 3000, 80); });
+    this.during(pull, pull + 2, (k) => { this.camPos.copy(this.P).addScaledVector(this.fwd, -3.5).add(V(0, 0.4, 0)); this.camLook.copy(this.P); this.fov = this.ctx.settings().fov - 15 * k; u.uWarp.value = 0.5 * k; for (let n = 0; n < 10; n++) { const b = branches[Math.floor(Math.random() * branches.length)]; const p = b.end.clone().lerp(this.P, ease.in(k)); const c = new THREE.Color().setHSL(Math.random(), 1, 0.65); this.ctx.sparks.emit(p.x, p.y, p.z, 0, 0, 0, { size: 0.1, life: 0.3, color: [c.r * 3, c.g * 3, c.b * 3] }); } this.shakeAmt = Math.max(this.shakeAmt, k * 0.6); });
+    const bang = pull + 2;
+    this.at(bang, () => {
+      u.uWarp.value = 0; this.fov = this.ctx.settings().fov + 35;
+      for (let i = 0; i < 10; i++) this.at(this.t + i * 0.1, () => this.ring({ color: TIERS[19 + i].color, to: 5 + i * 1.4, dur: 1.4, thickness: 0.04, axis: i % 2 ? 'view' : 'y' }));
+      this.burst(this.P, 600, { speed: 8, size: 0.11, life: 2.6, drag: 1, color: () => { const c = new THREE.Color().setHSL(Math.random(), 1, 0.65); return [c.r * 3, c.g * 3, c.b * 3]; } });
+      audio.choir(55, 8, 0.3);
+    });
+    this.climax(bang, 20, ['#ffffff', '#ff4df0', '#00e5ff', '#ffd84a']);
+    this.during(bang, 20, (k, dt, t) => { this.fov += (this.ctx.settings().fov - this.fov) * Math.min(1, dt * 1.5); this.tierLight.color.setHSL((t * 0.25) % 1, 1, 0.6); this.tierLight.intensity = 12; g.scale.setScalar(this.oreScale * (1 + 0.05 * Math.sin(t * 4))); });
+    return 20;
   }
 }

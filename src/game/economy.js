@@ -20,7 +20,7 @@ export function spendGems(n) {
 /** Gems for finding an ore of tier index `i` (Epic and up). */
 export function gemsForTier(i) {
   if (i < TIER_INDEX.Epic) return 0;
-  return Math.round(Math.pow(1.7, i - TIER_INDEX.Epic)) * boostMult('gems');
+  return Math.round(Math.pow(1.7, Math.min(i, 20) - TIER_INDEX.Epic) * (1 + Math.max(0, i - 20) * 0.5)) * boostMult('gems');
 }
 
 // ---------------------------------------------------------------- boosts

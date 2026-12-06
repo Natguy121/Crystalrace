@@ -1,4 +1,4 @@
-// 19 rarity tiers. Colours, reveal lengths and the ore ranges they cover.
+// 29 rarity tiers. Colours, reveal lengths and the ore ranges they cover.
 // `fakeout` names the tier whose glow a Secret+ reveal pretends to be first.
 export const TIERS = [
   { name: 'Common', from: 1, to: 4, color: '#9aa0a6', accent: '#d7d9db', seconds: 0.5 },
@@ -20,6 +20,16 @@ export const TIERS = [
   { name: '???', from: 68, to: 70, color: '#ffffff', accent: '#ffffff', seconds: 15, shifting: true, fakeout: 'Common' },
   { name: 'Transcendent', from: 71, to: 74, color: '#ffd84a', accent: '#fffbe0', seconds: 14, fakeout: 'Divine' },
   { name: 'Omniversal', from: 75, to: 78, color: '#00e5ff', accent: '#ff4df0', seconds: 16, prismatic: true, fakeout: 'Common' },
+  { name: 'Eternal', from: 79, to: 88, color: '#ff9f1c', accent: '#ffe2a8', seconds: 16, fakeout: 'Legendary' },
+  { name: 'Infinite', from: 89, to: 98, color: '#7cffcb', accent: '#e0fff4', seconds: 16, fakeout: 'Uncommon' },
+  { name: 'Primordial', from: 99, to: 108, color: '#ff4a12', accent: '#ffc27a', seconds: 16, fakeout: 'Mythic' },
+  { name: 'Abyssal', from: 109, to: 118, color: '#1f8fff', accent: '#7fe8ff', seconds: 16, fakeout: 'Rare' },
+  { name: 'Astral', from: 119, to: 128, color: '#b98cff', accent: '#f0e2ff', seconds: 16, fakeout: 'Celestial' },
+  { name: 'Chaotic', from: 129, to: 138, color: '#ff1f6b', accent: '#ffe14d', seconds: 16, fakeout: 'Common' },
+  { name: 'Sovereign', from: 139, to: 148, color: '#ffd700', accent: '#fff8d0', seconds: 17, fakeout: 'Divine' },
+  { name: 'Paradox', from: 149, to: 158, color: '#00ffa0', accent: '#ff3fb4', seconds: 17, fakeout: 'Secret' },
+  { name: 'Singularity', from: 159, to: 168, color: '#7a2bff', accent: '#ff8af7', seconds: 18, fakeout: 'Cosmic' },
+  { name: 'Absolute', from: 169, to: 178, color: '#ffffff', accent: '#ffffff', seconds: 20, prismatic: true, shifting: true, fakeout: 'Common' },
 ];
 
 export const TIER_INDEX = Object.fromEntries(TIERS.map((t, i) => [t.name, i]));
