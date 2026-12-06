@@ -330,6 +330,85 @@ export function buildPet(id) {
       r.height = 0.5;
       break;
     }
+    case 'phoenix': {
+      const m = scales(0xff5a10, 0xff3000, 0.6);
+      const gold = new THREE.MeshStandardMaterial({ color: 0xffc040, emissive: 0xff8000, emissiveIntensity: 0.8 });
+      const flameMem = new THREE.MeshStandardMaterial({ color: 0xff8020, emissive: 0xff4000, emissiveIntensity: 1.2, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+      const body = ellipsoid(0.07, 0.07, 0.11, m); body.position.y = 0.2; R.add(body);
+      const head = new THREE.Group(); head.position.set(0, 0.29, 0.08); R.add(head); r.head = head;
+      head.add(ellipsoid(0.045, 0.045, 0.05, m));
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.05, 6), gold); beak.rotation.x = Math.PI / 2; beak.position.z = 0.06; head.add(beak);
+      for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.07, 5), gold); c.position.set(0, 0.05, -0.01 - i * 0.02); c.rotation.x = -0.6 - i * 0.2; head.add(c); }
+      r.addEyes(head, [new THREE.Vector3(-0.022, 0.01, 0.035), new THREE.Vector3(0.022, 0.01, 0.035)], 0.009, 0x000000, 0xffe060);
+      for (const s of [-1, 1]) {
+        const wing = new THREE.Group(); wing.position.set(s * 0.06, 0.23, 0);
+        const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.lineTo(0.12, 0.06); shape.lineTo(0.28, 0.02); shape.lineTo(0.22, -0.04); shape.lineTo(0.16, -0.02); shape.lineTo(0.1, -0.07); shape.lineTo(0, 0);
+        const wm = new THREE.Mesh(new THREE.ShapeGeometry(shape), flameMem); wm.rotation.x = -Math.PI / 2; wm.scale.x = s; wing.add(wm); R.add(wing); r.wings.push(wing);
+      }
+      const tail = new THREE.Group(); tail.position.set(0, 0.2, -0.1); R.add(tail);
+      for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.22), flameMem); f.geometry.translate(0, -0.11, 0); f.rotation.set(-1.2, 0, (i - 2) * 0.25); tail.add(f); }
+      const glow = new THREE.PointLight(0xff6020, 1.5, 2.5, 2); glow.position.y = 0.22; R.add(glow);
+      r.flying = true; r.hover = 0.15; r.height = 0.3;
+      r.extra = (t) => { tail.rotation.x = Math.sin(t * 5) * 0.15; glow.intensity = 1.2 + Math.sin(t * 13) * 0.4; };
+      break;
+    }
+    case 'kraken': {
+      const m = fur(0x5a2a8a, 0xc080ff, 0.3);
+      const body = ellipsoid(0.11, 0.13, 0.11, m); body.position.y = 0.24; R.add(body);
+      const head = new THREE.Group(); head.position.set(0, 0.24, 0.06); R.add(head); r.head = head;
+      r.addEyes(head, [new THREE.Vector3(-0.045, 0.02, 0.07), new THREE.Vector3(0.045, 0.02, 0.07)], 0.02, 0x000000, 0x40ffd0);
+      const tents = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const tip = r.addTail(R, new THREE.Vector3(Math.cos(a) * 0.07, 0.14, Math.sin(a) * 0.07), 6, 0.22, 0.025, m, new THREE.Vector3(Math.cos(a), -0.6, Math.sin(a)));
+        tents.push(tip);
+      }
+      r.height = 0.3;
+      break;
+    }
+    case 'unicorn': {
+      const m = fur(0xfaf6ff, 0xffe0ff, 0.4);
+      const horn = new THREE.MeshStandardMaterial({ color: 0xffe080, metalness: 0.8, roughness: 0.2, emissive: 0xffa040, emissiveIntensity: 0.5 });
+      const body = ellipsoid(0.1, 0.09, 0.18, m); body.position.y = 0.26; R.add(body);
+      const neck = capsule(0.045, 0.12, m); neck.position.set(0, 0.36, 0.15); neck.rotation.x = 0.5; R.add(neck);
+      const head = new THREE.Group(); head.position.set(0, 0.44, 0.22); R.add(head); r.head = head;
+      head.add(ellipsoid(0.05, 0.05, 0.08, m));
+      const h = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.12, 8), horn); h.position.set(0, 0.07, 0.02); h.rotation.x = 0.4; head.add(h);
+      r.addEyes(head, [new THREE.Vector3(-0.035, 0.015, 0.04), new THREE.Vector3(0.035, 0.015, 0.04)], 0.011, 0x221144);
+      const mane = [];
+      for (let i = 0; i < 7; i++) { const c = new THREE.Color().setHSL(i / 7, 0.9, 0.6); const s = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.5 })); s.position.set(0, 0.42 - i * 0.025, 0.2 - i * 0.04); R.add(s); mane.push(s); }
+      for (const [x, z, p] of [[-0.06, 0.12, 0], [0.06, 0.12, Math.PI], [-0.06, -0.12, Math.PI], [0.06, -0.12, 0]]) r.addLeg(R, new THREE.Vector3(x, 0.2, z), 0.1, 0.1, 0.02, m, plain(0xffe080, 0.3), p);
+      r.addTail(R, new THREE.Vector3(0, 0.3, -0.18), 6, 0.2, 0.03, new THREE.MeshStandardMaterial({ color: 0xff80ff, emissive: 0x8040ff, emissiveIntensity: 0.5 }));
+      r.height = 0.45;
+      r.extra = (t) => { mane.forEach((s, i) => s.material.emissive.setHSL((i / 7 + t * 0.2) % 1, 1, 0.4)); };
+      break;
+    }
+    case 'gemsprite': {
+      const gm = new THREE.MeshStandardMaterial({ color: 0x40e0ff, emissive: 0x2080ff, emissiveIntensity: 0.8, roughness: 0.1, metalness: 0.2, flatShading: true });
+      const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), gm); body.scale.y = 1.4; body.position.y = 0.15; R.add(body);
+      const head = new THREE.Group(); head.position.set(0, 0.16, 0.05); R.add(head); r.head = head;
+      r.addEyes(head, [new THREE.Vector3(-0.02, 0.01, 0.015), new THREE.Vector3(0.02, 0.01, 0.015)], 0.01);
+      const orbs = [0, 1, 2].map((i) => { const o = new THREE.Mesh(new THREE.OctahedronGeometry(0.018, 0), gm); R.add(o); return o; });
+      r.flying = true; r.hover = 0.1; r.height = 0.2;
+      r.extra = (t) => { body.rotation.y = t * 1.5; orbs.forEach((o, i) => { const a = t * 2 + i * 2.1; o.position.set(Math.cos(a) * 0.13, 0.15 + Math.sin(a * 1.5) * 0.03, Math.sin(a) * 0.13); }); };
+      break;
+    }
+    case 'cosmocat': {
+      const m = new THREE.MeshStandardMaterial({ color: 0x1a1040, emissive: 0x4020a0, emissiveIntensity: 0.5, roughness: 0.4 });
+      const stars = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 3, 3) });
+      const body = ellipsoid(0.07, 0.065, 0.12, m); body.position.y = 0.1; R.add(body);
+      const head = new THREE.Group(); head.position.set(0, 0.17, 0.1); R.add(head); r.head = head;
+      head.add(ellipsoid(0.055, 0.05, 0.05, m));
+      for (const s of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 4), m); ear.position.set(s * 0.035, 0.05, 0); head.add(ear); }
+      for (let i = 0; i < 14; i++) { const st = new THREE.Mesh(new THREE.SphereGeometry(0.004, 4, 3), stars); const a = Math.random() * 6.28, b = Math.random() * 3.14; st.position.set(Math.cos(a) * Math.sin(b) * 0.071, 0.1 + Math.cos(b) * 0.066, Math.sin(a) * Math.sin(b) * 0.121); R.add(st); }
+      r.addEyes(head, [new THREE.Vector3(-0.02, 0.01, 0.04), new THREE.Vector3(0.02, 0.01, 0.04)], 0.012, 0x000000, 0xff60ff);
+      for (const [x, z, p] of [[-0.04, 0.06, 0], [0.04, 0.06, Math.PI], [-0.04, -0.06, Math.PI], [0.04, -0.06, 0]]) r.addLeg(R, new THREE.Vector3(x, 0.07, z), 0.04, 0.035, 0.012, m, m, p);
+      r.addTail(R, new THREE.Vector3(0, 0.12, -0.11), 7, 0.18, 0.012, m, new THREE.Vector3(0, 0.6, -1));
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.004, 6, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1, 3) })); halo.position.y = 0.26; halo.rotation.x = Math.PI / 2; R.add(halo);
+      r.height = 0.18;
+      r.extra = (t) => { halo.rotation.z = t; };
+      break;
+    }
     default: return buildPet('mouse');
   }
   r.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });

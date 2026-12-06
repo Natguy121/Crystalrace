@@ -469,7 +469,7 @@ export class RevealDirector {
 
   // ------------------------------------------------------------ scripts
   script(i) {
-    const s = [this.common, this.uncommon, this.rare, this.epic, this.legendary, this.mythic, this.divine, this.secret, this.impossible, this.illuminati, this.celestial, this.cosmic, this.ancient, this.forbidden, this.realityBreaking, this.developer, this.unknown][i];
+    const s = [this.common, this.uncommon, this.rare, this.epic, this.legendary, this.mythic, this.divine, this.secret, this.impossible, this.illuminati, this.celestial, this.cosmic, this.ancient, this.forbidden, this.realityBreaking, this.developer, this.unknown, this.transcendent, this.omniversal][i];
     return s.call(this);
   }
 
@@ -1156,6 +1156,170 @@ export class RevealDirector {
     this.orbit(fo, 10, { radius: 2.4, height: 0.3, turns: 0.3, start: -0.3 });
     this.tierGlow(fo, 10, 12);
     return 10;
+  }
+
+  // Transcendent: the cave dissolves into a golden heaven. Halo rings descend,
+  // a pillar of light lifts the ore, wings of light unfold and it ascends.
+  transcendent() {
+    const fo = this.fakeout(1.4);
+    const g = this.model.group;
+    const u = this.ctx.post.u;
+    const heaven = this.add(new THREE.Mesh(new THREE.SphereGeometry(60, 48, 24), new THREE.ShaderMaterial({
+      uniforms: { uT: { value: 0 }, uO: { value: 0 } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'uniform float uT; uniform float uO; varying vec3 vD; void main(){ float h = vD.y*0.5+0.5; vec3 c = mix(vec3(0.55,0.4,0.18), vec3(1.0,0.92,0.7), h); float rays = pow(max(0.0, sin(atan(vD.x, vD.z)*14.0 + uT*0.3)), 6.0) * smoothstep(0.4, 1.0, h); c += vec3(0.5,0.4,0.15)*rays; float clouds = smoothstep(0.45,0.55, sin(vD.x*9.0+uT*0.2)*sin(vD.z*7.0-uT*0.15)*0.5+0.5) * smoothstep(0.55,0.35,h) * smoothstep(0.1,0.3,h); c = mix(c, vec3(1.0), clouds*0.6); gl_FragColor = vec4(c*0.26, uO); }',
+      side: THREE.BackSide, transparent: true, depthWrite: false,
+    })));
+    heaven.position.copy(this.P);
+    heaven.renderOrder = -10;
+    const pillar = this.add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 30, 32, 1, true), beamMaterial('#ffe6a0', 0)));
+    pillar.position.set(this.P.x, this.floorY + 15, this.P.z);
+    const halos = [];
+    for (let i = 0; i < 5; i++) {
+      const h = this.add(new THREE.Mesh(new THREE.TorusGeometry(0.6 + i * 0.35, 0.025, 8, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 0.85, 0.3), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })));
+      h.rotation.x = Math.PI / 2;
+      h.position.copy(this.P).add(V(0, 10 + i * 2, 0));
+      halos.push(h);
+    }
+    const wings = [-1, 1].map((s) => {
+      const w = new THREE.Group();
+      for (let i = 0; i < 9; i++) {
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.9 - i * 0.06), new THREE.MeshBasicMaterial({ map: featherSprite(), color: new THREE.Color(1.1, 1.0, 0.7), transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+        f.geometry.translate(0, 0.4, 0);
+        f.rotation.z = -s * (0.25 + i * 0.17);
+        f.position.x = s * 0.05 * i;
+        w.add(f);
+      }
+      w.position.copy(this.P);
+      w.scale.setScalar(0.001);
+      this.add(w);
+      return { w, s };
+    });
+    this.at(fo, () => { audio.riser(1.6, 0.35, 300, 2400); audio.choir(62, 9, 0.24); });
+    this.during(fo, fo + 0.9, (k) => { u.uFade.value = k * 0.9; });
+    this.at(fo + 0.9, () => { this.ctx.setWorldVisible(false); heaven.material.uniforms.uO.value = 1; audio.setWind(0.2); });
+    this.during(fo + 0.9, fo + 1.8, (k) => { u.uFade.value = 0.9 * (1 - k); });
+    this.during(fo + 0.9, fo + 12, (k, dt, t) => {
+      heaven.material.uniforms.uT.value = t;
+      if (Math.random() < 0.5) { const p = this.P.clone().add(V((Math.random() - 0.5) * 8, 5 + Math.random() * 2, (Math.random() - 0.5) * 8)); this.ctx.feathers.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 0.3, -0.4, (Math.random() - 0.5) * 0.3, { size: 0.16, life: 6, color: [0.9, 0.8, 0.55], spin: (Math.random() - 0.5) * 2, drag: 0.4 }); }
+    });
+    // Camera looks up as the halos descend one by one.
+    this.during(fo + 0.9, fo + 4.5, (k) => { this.camPos.copy(this.P).addScaledVector(this.fwd, -3.2).add(V(0, -0.4, 0)); this.camLook.copy(this.P).add(V(0, 5 * (1 - ease.inOut(k)) + 0.4, 0)); });
+    halos.forEach((h, i) => {
+      const t0 = fo + 1.4 + i * 0.5;
+      this.at(t0, () => audio.chime(7 + i * 2, 0.25));
+      this.during(t0, t0 + 1.6, (k) => { const e = ease.out(k); h.position.y = this.P.y + (10 + i * 2) * (1 - e) + 0.6 + i * 0.25; h.material.opacity = Math.min(1, k * 2) * 0.9; });
+    });
+    this.during(fo + 1.4, 13, (k, dt, t) => { halos.forEach((h, i) => { h.rotation.z = t * (0.3 + i * 0.15) * (i % 2 ? -1 : 1); }); });
+    // Pillar of light lifts the ore.
+    this.at(fo + 4.2, () => { audio.boom(0.7, 48); this.shake(0.4); g.position.copy(this.P).add(V(0, -1, 0)); g.scale.setScalar(this.oreScale * 0.3); });
+    this.during(fo + 4.2, fo + 5.2, (k) => { pillar.material.uniforms.uOpacity.value = 0.15 * k; });
+    this.during(fo + 4.2, fo + 7.2, (k, dt, t) => { const e = ease.inOut(k); g.position.copy(this.P).add(V(0, -1 + e * 1.0, 0)); g.scale.setScalar(this.oreScale * (0.3 + 0.7 * e)); g.rotation.y = t * 1.5; this.camLook.copy(g.position); });
+    this.during(fo + 4.5, fo + 9.5, (k, dt, t) => { const a = t * 0.25; this.camPos.copy(this.P).add(V(Math.sin(a) * 3, 0.2 + k * 0.6, Math.cos(a) * 3).applyAxisAngle(V(0, 1, 0), Math.atan2(-this.fwd.x, -this.fwd.z))); this.camLook.copy(g.position); });
+    // Wings unfold.
+    this.at(fo + 7.2, () => { audio.sparkle(24, 0.35); audio.chime(14, 0.35); this.flash('#fff2c0', 0.35); this.ring({ color: '#ffd84a', to: 4, dur: 1.2 }); this.burst(this.P, 150, { speed: 2.5, size: 0.08, life: 1.8, drag: 1.4, color: () => [2.4, 1.9, 0.8] }); });
+    this.during(fo + 7.2, fo + 8.4, (k) => { const e = ease.back(k); wings.forEach(({ w }) => { w.position.copy(g.position).add(V(0, -0.05, 0)); w.scale.setScalar(Math.max(0.001, e)); }); });
+    this.during(fo + 8.4, 14, (k, dt, t) => { wings.forEach(({ w, s }) => { w.position.copy(g.position).add(V(0, -0.05, 0)); w.rotation.y = s * Math.sin(t * 2.5) * 0.25; w.lookAt(this.ctx.camera.position.clone().setY(w.position.y)); }); });
+    // Ascension blast.
+    this.at(fo + 10.2, () => { audio.shockwave(); audio.boom(0.9, 40); this.shake(0.7); this.flash('#ffe8a0', 0.45); for (let i = 0; i < 3; i++) this.at(this.t + i * 0.18, () => this.ring({ color: '#ffd84a', to: 5 + i * 2, dur: 1, thickness: 0.03 })); this.burst(this.P, 260, { speed: 5, size: 0.09, life: 2, drag: 1.2, color: () => (Math.random() < 0.5 ? [2.6, 2, 0.6] : [2.2, 2.2, 2.2]) }); });
+    this.during(fo + 10.2, fo + 11.2, (k) => { pillar.material.uniforms.uOpacity.value = 0.15 * (1 - k); });
+    this.during(fo + 9.5, 14, () => { this.camPos.copy(this.P).addScaledVector(this.fwd, -2.4).add(V(0, 0.2, 0)); this.camLook.copy(this.P); g.position.copy(this.P); });
+    this.tierGlow(fo, 14, 4, '#ffe6a0');
+    this.addCleanup(() => { this.ctx.setWorldVisible(true); });
+    return 14;
+  }
+
+  // Omniversal: everything goes black, then you fly through a chain of whole
+  // universes, each a different colour, that pop as you pass. They all collapse
+  // into one point and the ore is born in a prismatic big bang.
+  omniversal() {
+    const fo = this.fakeout(1.8);
+    const g = this.model.group;
+    const u = this.ctx.post.u;
+    const space = this.add(new THREE.Mesh(new THREE.SphereGeometry(90, 48, 24), skyMaterial('space')));
+    space.position.copy(this.P);
+    space.renderOrder = -10;
+    const bubbleMat = (c) => new THREE.ShaderMaterial({
+      uniforms: { uC: { value: new THREE.Color(c) }, uT: { value: 0 }, uO: { value: 0 } },
+      vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vN = normalize(normalMatrix*normal); vP = position; vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+      fragmentShader: 'uniform vec3 uC; uniform float uT; uniform float uO; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float f = pow(1.0-abs(dot(vN,vV)), 2.5); float swirl = 0.5+0.5*sin(vP.x*6.0+uT*2.0+sin(vP.y*5.0-uT)*2.0)*sin(vP.z*5.0-uT*1.5); vec3 c = uC*(0.4+swirl*1.4)*(0.3+f*2.0); gl_FragColor = vec4(c*uO, uO*(0.35+f*0.65)); }',
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+    const cols = ['#ff4a4a', '#ffb02a', '#40ff80', '#30c8ff', '#b050ff', '#ff4df0'];
+    const path = [];
+    const bubbles = cols.map((c, i) => {
+      const b = this.add(new THREE.Mesh(new THREE.SphereGeometry(1.6, 48, 24), bubbleMat(c)));
+      const p = this.P.clone().addScaledVector(this.fwd, 6 + i * 7).addScaledVector(this.side, Math.sin(i * 1.7) * 3).add(V(0, Math.cos(i * 1.3) * 1.5, 0));
+      b.position.copy(p);
+      path.push(p);
+      return b;
+    });
+    this.at(fo, () => { audio.setMusic('silent'); audio.riser(1.2, 0.3, 120, 800); this.glitch(0.6); });
+    this.during(fo, fo + 1.0, (k) => { u.uFade.value = k; });
+    this.at(fo + 1.0, () => { this.ctx.setWorldVisible(false); space.material.uniforms.uOpacity.value = 1; audio.heartbeat?.(3); });
+    this.during(fo + 1.0, fo + 2.2, (k) => { u.uFade.value = 1 - k; bubbles.forEach((b) => { b.material.uniforms.uO.value = k; }); });
+    // Fly through the universes.
+    const flyStart = fo + 2.2, per = 1.05;
+    const startCam = this.P.clone().addScaledVector(this.fwd, -1);
+    this.during(fo + 1.0, flyStart, () => { this.camPos.copy(startCam); this.camLook.copy(path[0]); });
+    bubbles.forEach((b, i) => {
+      const t0 = flyStart + i * per;
+      this.during(t0, t0 + per, (k) => {
+        const from = i === 0 ? startCam : path[i - 1];
+        this.camPos.lerpVectors(from, path[i], ease.inOut(k));
+        this.camLook.copy(path[Math.min(path.length - 1, i + 1)]);
+        this.fov = this.ctx.settings().fov + 20 * Math.sin(k * Math.PI);
+      });
+      this.at(t0 + per * 0.85, () => {
+        audio.chime(2 + i * 3, 0.3); audio.boom(0.4, 60 + i * 8);
+        this.flash(cols[i], 0.25);
+        this.burst(b.position, 90, { speed: 4, size: 0.1, life: 1.2, drag: 1.2, color: () => { const c = new THREE.Color(cols[i]); return [c.r * 3, c.g * 3, c.b * 3]; } });
+        b.visible = false;
+        u.uWarp.value = 0.6;
+      });
+      this.during(t0 + per * 0.85, t0 + per * 1.4, (k) => { u.uWarp.value = 0.6 * (1 - k); });
+    });
+    // Everything collapses to one point back where we started.
+    const end = flyStart + cols.length * per;
+    const shardsAll = [];
+    this.at(end, () => {
+      audio.riser(1.6, 0.4, 4000, 100);
+      for (let i = 0; i < 120; i++) {
+        const c = new THREE.Color().setHSL(i / 120, 1, 0.6).multiplyScalar(3);
+        const a = Math.random() * Math.PI * 2, b = Math.acos(2 * Math.random() - 1), r = 8 + Math.random() * 6;
+        shardsAll.push({ from: this.P.clone().add(V(Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r)), c: [c.r, c.g, c.b] });
+      }
+    });
+    this.during(end, end + 1.8, (k, dt) => {
+      this.camPos.copy(this.P).addScaledVector(this.fwd, -3.2).add(V(0, 0.3, 0));
+      this.camLook.copy(this.P);
+      this.fov = this.ctx.settings().fov - 10 * k;
+      const e = ease.in(k);
+      for (const s of shardsAll) { if (Math.random() < 0.5) { const p = s.from.clone().lerp(this.P, e); this.ctx.sparks.emit(p.x, p.y, p.z, 0, 0, 0, { size: 0.12, life: 0.35, color: s.c }); } }
+      this.shakeAmt = Math.max(this.shakeAmt, k * 0.4);
+      this.glitch(k * 0.4);
+    });
+    // Big bang.
+    this.at(end + 1.8, () => {
+      audio.boom(1, 28); audio.shockwave(); audio.choir(60, 6, 0.26); audio.sparkle(30, 0.4);
+      this.flash('#ffffff', 0.45);
+      this.shake(1);
+      g.position.copy(this.P); g.scale.setScalar(this.oreScale);
+      this.fov = this.ctx.settings().fov + 30;
+      for (let i = 0; i < 6; i++) this.at(this.t + i * 0.12, () => this.ring({ color: cols[i], to: 4 + i * 1.5, dur: 1.2, thickness: 0.04, axis: i % 2 ? 'view' : 'y' }));
+      this.burst(this.P, 400, { speed: 6, size: 0.1, life: 2.2, drag: 1.1, color: () => { const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); return [c.r * 3, c.g * 3, c.b * 3]; } });
+    });
+    this.during(end + 1.8, 16, (k, dt, t) => {
+      g.rotation.y = t * 1.2;
+      this.fov += (this.ctx.settings().fov - this.fov) * Math.min(1, dt * 2);
+      const a = t * 0.3;
+      this.camPos.copy(this.P).add(V(Math.sin(a) * 2.6, 0.3, Math.cos(a) * 2.6).applyAxisAngle(V(0, 1, 0), Math.atan2(-this.fwd.x, -this.fwd.z)));
+      this.camLook.copy(this.P);
+      if (Math.random() < 0.4) { const c = new THREE.Color().setHSL((t * 0.3) % 1, 1, 0.6); const ang = Math.random() * 6.28; this.ctx.sparks.emit(this.P.x + Math.cos(ang) * 0.5, this.P.y, this.P.z + Math.sin(ang) * 0.5, Math.cos(ang) * 0.6, 0.4, Math.sin(ang) * 0.6, { size: 0.07, life: 1.2, color: [c.r * 3, c.g * 3, c.b * 3] }); }
+    });
+    this.during(end + 1.8, 16, (k, dt, t) => { this.tierLight.color.setHSL((t * 0.2) % 1, 1, 0.6); this.tierLight.intensity = 8; });
+    this.addCleanup(() => { this.ctx.setWorldVisible(true); u.uWarp.value = 0; });
+    return 16;
   }
 
   unknown() {

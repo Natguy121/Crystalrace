@@ -10,6 +10,7 @@ export const WORLDS = [
   { name: 'Verdant Grotto', icon: '🌿', rock: 0xd8e8c8, fog: 0x082410, fogDensity: 0.022, hemi: 0x80f0a0, ground: 0x30480e, lantern: 0xc8ff70, headlamp: 0xe8ffd0, dust: [0.6, 1.2, 0.5], exposure: 1.7 },
   { name: 'Void Rift', icon: '🌌', rock: 0xffffff, fog: 0x1c0834, fogDensity: 0.02, hemi: 0xc080ff, ground: 0x48145a, lantern: 0xff60e0, headlamp: 0xf0d0ff, dust: [1.1, 0.5, 1.3], exposure: 1.6 },
   { name: 'Crystal Abyss', icon: '💠', rock: 0xffffff, fog: 0x06141c, fogDensity: 0.018, hemi: 0x90f0ff, ground: 0x203a48, lantern: 0x80fff0, headlamp: 0xe0ffff, dust: [0.7, 1.2, 1.3], exposure: 1.7 },
+  { name: 'Sky Sanctum', icon: '☁️', rock: 0xffffff, fog: 0x2a2416, fogDensity: 0.014, hemi: 0xfff0c8, ground: 0x6a5a30, lantern: 0xffe080, headlamp: 0xfff6e0, dust: [1.3, 1.2, 0.8], exposure: 1.6 },
 ];
 
 /** Highest world (0-based) unlocked by the best pickaxe you own. */

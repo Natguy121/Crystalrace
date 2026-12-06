@@ -364,11 +364,49 @@ export function buildPickaxe(id, { transmission = true } = {}) {
       group.userData.trail = new THREE.Color(2, 2, 2.6);
       break;
     }
+    case 'skyforged': {
+      const marble = new THREE.MeshStandardMaterial({ color: 0xf6f0e4, roughness: 0.25 });
+      const gold = new THREE.MeshStandardMaterial({ color: 0xffcf5a, metalness: 1, roughness: 0.15, emissive: 0x403000, emissiveIntensity: 0.5 });
+      addHandle(marble);
+      addHead(marble);
+      collar(gold, 0.045, 0.14);
+      wraps(gold, 0.02, 0.3, 6);
+      const feather = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff0c0, emissiveIntensity: 0.4, side: THREE.DoubleSide });
+      const wingsG = [-1, 1].map((s) => { const w = new THREE.Group(); for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.16 - i * 0.025), feather); f.position.set(s * (0.03 + i * 0.03), 0.04 + i * 0.01, 0); f.rotation.z = s * (0.5 + i * 0.25); w.add(f); } w.position.y = 0.05; head.add(w); return w; });
+      updaters.push((t) => wingsG.forEach((w, i) => { w.rotation.y = (i ? -1 : 1) * Math.sin(t * 4) * 0.4; }));
+      group.userData.trail = new THREE.Color(2.4, 2.1, 1.2);
+      break;
+    }
+    case 'chrono': {
+      const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.25 });
+      addHandle(new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.5 }));
+      addHead(brass);
+      collar(brass, 0.045, 0.14);
+      const face = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), new THREE.MeshStandardMaterial({ color: 0xfff8e8, emissive: 0x80c0ff, emissiveIntensity: 0.4, side: THREE.DoubleSide }));
+      face.position.set(0, 0.05, 0.04); head.add(face);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.012, 8, 32), brass); rim.position.copy(face.position); head.add(rim);
+      const hand = (len, w) => { const h = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.004), new THREE.MeshBasicMaterial({ color: 0x111111 })); h.geometry.translate(0, len / 2, 0); h.position.set(0, 0.05, 0.045); head.add(h); return h; };
+      const hh = hand(0.06, 0.01), mh = hand(0.085, 0.006);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.004, 6, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 1.6, 3) })); head.add(ring);
+      updaters.push((t) => { mh.rotation.z = -t * 3; hh.rotation.z = -t * 0.25; ring.rotation.set(t, t * 0.6, 0); });
+      group.userData.trail = new THREE.Color(0.8, 1.6, 3);
+      break;
+    }
+    case 'omniverse': {
+      const gm = galaxyMaterial(new THREE.Color(1.2, 0.6, 1.6));
+      addHandle(new THREE.MeshStandardMaterial({ color: 0x0a0a12, metalness: 1, roughness: 0.1, emissive: 0x301050, emissiveIntensity: 0.8 }));
+      const hm = addHead(gm);
+      collar(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.05 }), 0.05, 0.15);
+      const worlds = [0x40c0ff, 0xff6040, 0x60ff80, 0xffd040, 0xc060ff].map((c, i) => { const w = new THREE.Mesh(new THREE.SphereGeometry(0.025 + (i % 2) * 0.01, 12, 8), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.8 })); head.add(w); return w; });
+      updaters.push((t) => { gm.uniforms.uTime.value = t * 2; worlds.forEach((w, i) => { const a = t * (0.8 + i * 0.3) + i * 1.3; const r = 0.18 + i * 0.03; w.position.set(Math.cos(a) * r, Math.sin(a * 0.7) * 0.06, Math.sin(a) * r); }); hm.rotation.y = Math.sin(t) * 0.05; });
+      group.userData.trail = new THREE.Color(2, 1, 2.6);
+      break;
+    }
     default:
       return buildPickaxe('rusty');
   }
   group.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
-  const glowLevel = { rusty: 0, iron: 0, golden: 0.2, diamond: 0.5, mythril: 0.6, dragonfire: 0.9, galaxy: 0.9, omega: 1, celestial: 1, reality: 1, developer: 1, infinity: 1.4, prism: 1.4, solar: 1.6, eternal: 1.6 }[id] || 0;
+  const glowLevel = { rusty: 0, iron: 0, golden: 0.2, diamond: 0.5, mythril: 0.6, dragonfire: 0.9, galaxy: 0.9, omega: 1, celestial: 1, reality: 1, developer: 1, infinity: 1.4, prism: 1.4, solar: 1.6, eternal: 1.6, skyforged: 1.6, chrono: 1.6, omniverse: 1.8 }[id] || 0;
   if (glowLevel > 0.4) {
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: new THREE.Color(1, 0.9, 1).multiplyScalar(glowLevel * 0.25), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     halo.scale.setScalar(0.7);

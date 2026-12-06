@@ -1,6 +1,6 @@
 // Big number helpers. Plain JavaScript doubles hold everything this game needs
 // (the largest value is about 2.3e37), so no BigInt or integer types are used.
-export const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'UDc', 'DDc'];
+export const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'UDc', 'DDc', 'TDc', 'QaDc', 'QiDc', 'SxDc', 'SpDc'];
 const SUFFIX_POW = Object.fromEntries(SUFFIXES.map((s, i) => [s.toLowerCase(), i * 3]));
 
 /** Parse "4.8K", "1UDc", "12" or a number into a number. */

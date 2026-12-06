@@ -80,6 +80,14 @@ const LOOKS = {
   68: ['brilliant', '#ffffff', '#ffffff', 'shifting', 'halo'],
   69: ['spiky', '#000000', '#ffffff', 'shifting', 'disk'],
   70: ['orb', '#ffffff', '#ffffff', 'shifting', 'genesis'],
+  71: ['star', '#ffe680', '#ffffff', 'glow', 'halo'],
+  72: ['heart', '#fff2a0', '#ffd060', 'crystal', 'wings'],
+  73: ['brilliant', '#fffbe0', '#ffd700', 'prism', 'ring'],
+  74: ['crown', '#ffd700', '#fff8d0', 'metal', 'halo'],
+  75: ['orb', '#00e5ff', '#ff4df0', 'galaxy', 'orbit'],
+  76: ['shards', '#ff4df0', '#00e5ff', 'prism', 'runes'],
+  77: ['cube', '#ffffff', '#00e5ff', 'shifting', 'core'],
+  78: ['fractal', '#ffffff', '#ff4df0', 'shifting', 'genesis'],
 };
 
 const UP = new THREE.Vector3(0, 1, 0);

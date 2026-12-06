@@ -19,6 +19,7 @@ import { account } from './net/account.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js';
 import { buildWorldDecor, applySurface } from './world/themes.js';
 import { rooms } from './net/rooms.js';
+import { addGems, spendGems, gemsForTier, boostMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
 import { TRAITS, NO_TRAIT, rollTrait } from './data/traits.js';
 import { Avatars } from './world/avatars.js';
 import { QUALITY } from './gfx/quality.js';
@@ -49,11 +50,13 @@ const STATION_INFO = {
   forge: { panel: 'pickaxes', title: 'Pickaxe Forge', label: 'Pickaxe Forge' },
   pets: { panel: 'pets', title: 'Pet Shop', label: 'Pet Shop' },
   book: { panel: 'book', title: 'Collection Book', label: 'Collection Book' },
+  gemshop: { panel: 'gemshop', title: 'Gem Shop', label: 'Gem Shop' },
+  quests: { panel: 'quests', title: 'Daily Quests', label: 'Quest Board' },
   portal: { panel: 'worlds', title: 'Worlds', label: 'World Portal' },
   gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', rooms: 'Servers', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gemshop: 'Gem Shop', quests: 'Daily Quests', gamble: 'Gamble Machine', rooms: 'Servers', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
@@ -99,6 +102,7 @@ async function boot() {
   // Each world has its own rock, fog, light, lantern and dust colours.
   let worldNow = -1;
   let worldDecor = null;
+  let lastBangCheck = -1;
   let worldVisible = true;
   let worldExposure = 1.7;
   let revealing = false;
@@ -119,9 +123,9 @@ async function boot() {
     if (i === worldNow) return;
     const w = worldOf(i);
     rockMat.color.setHex(w.rock);
-    applySurface(rockMat, Math.min(i, 4));
+    applySurface(rockMat, Math.min(i, 5));
     worldDecor?.dispose();
-    worldDecor = buildWorldDecor(scene, Math.min(i, 4), { avoid: Object.values(STATIONS).map((st) => ({ x: st.x, z: st.z, r: 4 })).concat([{ x: 0, z: -3, r: 3 }]), density: q.particles >= 0.7 ? 1 : 0.7 });
+    worldDecor = buildWorldDecor(scene, Math.min(i, 5), { avoid: Object.values(STATIONS).map((st) => ({ x: st.x, z: st.z, r: 4 })).concat([{ x: 0, z: -3, r: 3 }]), density: q.particles >= 0.7 ? 1 : 0.7 });
     worldDecor.group.visible = worldVisible;
     scene.fog.color.setHex(w.fog);
     scene.background.setHex(w.fog);
@@ -235,7 +239,7 @@ async function boot() {
     lanternDim = k;
     for (const l of props.lanterns) l.dim = k;
     hub.anchors.dim = k;
-    hemi.intensity = 0.7 * k;
+    hemi.intensity = 1.6 * k;
   };
   const settings = () => state.settings;
 
@@ -279,7 +283,7 @@ async function boot() {
     ui.setPrompt(null);
     const pick = pickaxeById(state.pickaxe);
     const petData = state.pet ? petById(state.pet) : null;
-    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state));
+    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck');
     const outcome = forced || forcedNext || rollOutcome({ diceCount: pick.dice, power: pick.power, petMult });
     forcedNext = null;
     // Throw the dice onto the floor just ahead.
@@ -333,6 +337,12 @@ async function boot() {
   function grant({ ore, variant, value, luck, trait }) {
     const tierIdx = TIER_INDEX[ore.tier];
     state.totalMined++;
+    questProgress('mine', 1);
+    questProgress('tier', 1, { tierIdx });
+    if (trait && trait.mult > 1) questProgress('trait', 1);
+    const gems = gemsForTier(tierIdx) * (variant.id === 'rainbow' ? 3 : variant.id === 'shiny' ? 2 : 1);
+    if (gems > 0) { addGems(gems); ui.toast(`<b style="color:#6fe8ff">+${formatBig(gems)} 💎</b> for a ${ore.tier} find`); }
+    const cm = boostMult('coins');
     const d = state.discovered[ore.id] || (state.discovered[ore.id] = { count: 0, firstAt: Date.now(), bestVariant: 'normal' });
     const isNew = d.count === 0;
     d.count++;
@@ -348,8 +358,8 @@ async function boot() {
     }
     const auto = state.settings.autoSellBelow;
     if (variant.id === 'normal' && auto >= 0 && tierIdx < auto) {
-      addCoins(value);
-      ui.toast(`Auto-sold <b>${ore.name}</b> for <b class="gold">${formatBig(value)}</b>`);
+      addCoins(value * cm);
+      ui.toast(`Auto-sold <b>${ore.name}</b> for <b class="gold">${formatBig(value * cm)}</b>`);
       audio.coins(3);
     } else {
       const key = `${ore.id}:${variant.id}`;
@@ -357,7 +367,7 @@ async function boot() {
       ui.toast(`${isNew ? 'New! ' : ''}<b>${variant.id !== 'normal' ? variant.name + ' ' : ''}${ore.name}</b> added to your bag`);
       // A trait pays its extra value straight away; the ore in the bag sells at its normal price.
       if (trait && trait.mult > 1) {
-        const bonus = value - ore.sell * variant.mult;
+        const bonus = (value - ore.sell * variant.mult) * cm;
         addCoins(bonus);
         ui.toast(`<b style="color:${trait.color}">${trait.name}</b> trait bonus: <b class="gold">+${formatBig(bonus)}</b>`);
         audio.coins(6);
@@ -376,7 +386,8 @@ async function boot() {
     const each = ORES[+id - 1].sell * VARIANTS[variant].mult;
     state.inventory[key] = have - k;
     if (state.inventory[key] <= 0) delete state.inventory[key];
-    addCoins(each * k);
+    addCoins(each * k * boostMult('coins'));
+    questProgress('sell', k);
     audio.coins(Math.min(12, 3 + k));
     ui.refreshPanel();
   }
@@ -431,7 +442,7 @@ async function boot() {
   });
   bus.on('buy:pet', (id) => {
     const p = petById(id);
-    if (state.ownedPets.includes(id) || !spendCoins(p.price)) { audio.ui('deny'); return; }
+    if (state.ownedPets.includes(id) || !(p.gems ? spendGems(p.gems) : spendCoins(p.price))) { audio.ui('deny'); return; }
     audio.ui('buy');
     state.ownedPets.push(id);
     equipPet(id, true);
@@ -448,6 +459,9 @@ async function boot() {
   bus.on('race:leave', () => { ui.closePanel(true); afterPanelClosed(); });
   bus.on('settings', (k) => applySetting(k));
   bus.on('dev:coins', (v) => { addCoins(v); ui.toast(`+${formatBig(v)} coins`); });
+  bus.on('dev:gems', (v) => { addGems(v); ui.toast(`+${v} 💎`); });
+  setQuestFormatter(formatBig);
+  bus.on('quest:done', (it) => { audio.chime(10, 0.3); ui.toast(`✅ Quest done: <b>${it.text}</b>. Claim it at the Quest Board!`); });
   bus.on('dev:unlock', () => { setTimeout(() => { applyWorld(true); ui.updateHUD(); }, 0);
     state.ownedPickaxes = PICKAXES.map((p) => p.id);
     state.ownedPets = PETS.map((p) => p.id);
@@ -504,6 +518,8 @@ async function boot() {
     else if (code === 'KeyB') toggle('book');
     else if (code === 'KeyL') toggle('leaderboard');
     else if (code === 'KeyO') toggle('worlds');
+    else if (code === 'KeyG') toggle('gemshop');
+    else if (code === 'KeyJ') toggle('quests');
     else if (code === 'KeyR') toggle('rooms');
     else if ((code === 'KeyT' || code === 'Enter') && rooms.room && !ui.isOpen) { input.unlock?.(); ui.focusChat(); }
     else if (code === 'KeyE' && !ui.isOpen) {
@@ -590,7 +606,9 @@ async function boot() {
     audio.setMusic('mine');
     if (result) {
       if (result.prize > 0) addCoins(result.prize);
-      if (result.place === 1) state.racesWon++;
+      if (result.place === 1) { state.racesWon++; questProgress('race', 1); }
+      const rg = [10, 5, 2][result.place - 1] || 0;
+      if (rg) { addGems(rg); ui.toast(`<b style="color:#6fe8ff">+${rg} 💎</b> race reward`); }
       markDirty();
       saveGame();
       ui.openPanel('results', { title: `${league.name}: you finished ${['1st', '2nd', '3rd', '4th', '5th', '6th'][result.place - 1]}`, results: { order: result.order, league } });
@@ -718,6 +736,7 @@ async function boot() {
     // World.
     for (const l of props.lanterns) l.update(time);
     worldDecor?.update(time);
+    if (hub.anchors.questBang && Math.floor(time) !== lastBangCheck) { lastBangCheck = Math.floor(time); hub.anchors.questBang.visible = questsReady() > 0; }
     if (rooms.room) {
       if (mode === 'play' || mode === 'roll' || mode === 'reveal') rooms.tick({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), world: worldIndex(state), mining: !!input.mouseDown && mode === 'play' });
       avatars.update(dt, time);

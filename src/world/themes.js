@@ -14,6 +14,7 @@ export const SURFACES = [
   { ice: 0, iceCol: [1, 1, 1], cover: 1, coverCol: [0.22, 0.5, 0.14], vein: 0.2, veinCol: [0.3, 1.6, 0.6] },
   { ice: 0.6, iceCol: [0.13, 0.07, 0.2], cover: 0, coverCol: [1, 1, 1], vein: 0.7, veinCol: [1.6, 0.4, 2.6] },
   { ice: 0.7, iceCol: [0.2, 0.32, 0.4], cover: 0.6, coverCol: [0.75, 0.95, 1.0], vein: 0.6, veinCol: [0.3, 2.0, 2.2] },
+  { ice: 0.8, iceCol: [0.95, 0.92, 0.84], cover: 0.5, coverCol: [1.0, 0.98, 0.92], vein: 0.5, veinCol: [2.6, 1.9, 0.5] },
 ];
 
 export function applySurface(rockMat, i) {
@@ -259,7 +260,44 @@ function crystalAbyss(g, S, n, animated) {
   animated.push((t) => { mats.forEach((m, i) => { m.emissiveIntensity = 0.55 + 0.3 * Math.sin(t * 1.2 + i * 1.6); }); });
 }
 
-const BUILDERS = [ember, frost, verdant, voidRift, crystalAbyss];
+// Sky Sanctum: white marble with gold veins, golden pillars, drifting clouds and sun rays.
+function skySanctum(g, S, n, animated) {
+  const marble = new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.3, metalness: 0.05 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xffcf5a, metalness: 1, roughness: 0.25, emissive: 0x402800, emissiveIntensity: 0.4 });
+  const cloud = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xfff4e0, emissiveIntensity: 0.25, transparent: true, opacity: 0.9 });
+  const cols = batch(new THREE.CylinderGeometry(0.35, 0.4, 1, 12), marble);
+  const caps = batch(new THREE.BoxGeometry(1, 0.2, 1), gold);
+  for (let i = 0; i < 70 * n; i++) {
+    const p = S.wallBase(); if (!p) continue;
+    const c = S.ceiling(3);
+    const h = Math.min(c && Math.hypot(c.top.x - p.x, c.top.z - p.z) < 1 ? c.drop : 3 + S.rnd() * 3, 7);
+    const broken = S.rnd() < 0.4 ? 0.3 + S.rnd() * 0.4 : 1;
+    const hh = h * broken;
+    cols.add(p.clone().setY(p.y + hh / 2), [1, hh, 1]);
+    caps.add(p.clone().setY(p.y + 0.1), [1, 1, 1]);
+    if (broken === 1) caps.add(p.clone().setY(p.y + hh - 0.1), [1, 1, 1]);
+  }
+  const rubble = batch(new THREE.BoxGeometry(0.5, 0.35, 0.5), marble);
+  for (let i = 0; i < 80 * n; i++) { const p = S.wallBase(); if (p) rubble.add(p.clone().setY(p.y + 0.12), 0.5 + S.rnd(), S.rnd() * 0.4, S.rnd() * 3, S.rnd() * 0.4); }
+  const rays = batch(new THREE.CylinderGeometry(0.4, 1.4, 1, 10, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 1.0, 0.6), transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  for (let i = 0; i < 30 * n; i++) { const c = S.ceiling(4); if (c) rays.add(c.top.clone().setY(c.top.y - c.drop / 2), [1, c.drop, 1], (S.rnd() - 0.5) * 0.2, 0, (S.rnd() - 0.5) * 0.2); }
+  g.add(cols.mesh(), caps.mesh(), rubble.mesh(), rays.mesh());
+  const clouds = [];
+  const puff = new THREE.SphereGeometry(1, 12, 8);
+  for (let i = 0; i < 30 * n; i++) {
+    const p = S.floorSpot(); if (!p) continue;
+    const y = p.y + 3 + S.rnd() * 3;
+    if (caveField(p.x, y, p.z) < 1.5) continue;
+    const c = new THREE.Group();
+    for (let k = 0; k < 5; k++) { const m = new THREE.Mesh(puff, cloud); m.position.set((S.rnd() - 0.5) * 1.6, (S.rnd() - 0.5) * 0.3, (S.rnd() - 0.5) * 0.8); m.scale.set(0.5 + S.rnd() * 0.5, 0.3 + S.rnd() * 0.2, 0.4 + S.rnd() * 0.4); c.add(m); }
+    c.position.set(p.x, y, p.z);
+    g.add(c);
+    clouds.push({ c, x: p.x, ph: S.rnd() * 6 });
+  }
+  animated.push((t) => { for (const k of clouds) k.c.position.x = k.x + Math.sin(t * 0.15 + k.ph) * 1.2; });
+}
+
+const BUILDERS = [ember, frost, verdant, voidRift, crystalAbyss, skySanctum];
 
 /** Build the scenery for world `i`. Returns { group, update(t), dispose() }. */
 export function buildWorldDecor(scene, i, { avoid = [], density = 1 } = {}) {

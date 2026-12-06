@@ -334,3 +334,6 @@ body.touch .chat #chat-form { display: none !important; }
 body.touch .chat.open { left: 50% !important; transform: translateX(-50%); width: min(420px, 92vw) !important; z-index: 6; font-size: 13px !important; }
 body.touch .chat.open #chat-log { max-height: 34vh !important; overflow-y: auto !important; background: rgba(0,0,0,.75) !important; }
 body.touch .chat.open #chat-form { display: flex !important; }
+.hud-gems { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 14px; border-radius: var(--radius); background: var(--glass); border: 1px solid var(--line); font: 800 18px/1 var(--num); color: #9ff0ff; }
+.boost-chip { display: inline-block; font: 700 12px/1 var(--font); color: #fff; background: rgba(120, 80, 255, .45); padding: 4px 7px; border-radius: 999px; margin-left: 4px; }
+body.touch .hud-gems { font-size: 14px; padding: 4px 10px; }

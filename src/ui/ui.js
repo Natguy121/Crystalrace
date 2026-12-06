@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { state, resetGame, markDirty, saveGame, addCoins, spendCoins } from '../core/save.js';
 import { account, authMessage } from '../net/account.js';
 import { rooms } from '../net/rooms.js';
+import { BOOSTS, buyBoost, boostMult, activeBoosts, quests, claimQuest, questsReady, questProgress, spendGems } from '../game/economy.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld, WORLDS } from '../data/worlds.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
@@ -42,7 +43,7 @@ function countUp(el, target, dur = 1) {
   requestAnimationFrame(step);
 }
 
-export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state));
+export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state)) * boostMult('luck');
 
 export class UI {
   constructor(root) {
@@ -55,6 +56,7 @@ export class UI {
       <button class="menu-btn" id="menu-btn" aria-label="Menu and settings">☰</button>
       <div class="hud" id="hud">
         <div class="hud-coins"><div class="coin-icon"></div><div class="val" id="coins">0</div></div>
+        <div class="hud-gems"><span>💎</span><b id="gems">0</b><span id="hud-boosts"></span><span id="hud-quests"></span></div>
         <div class="hud-rows">
           <div class="hud-row"><span>Pickaxe</span><b id="h-pick"></b></div>
           <div class="hud-row"><span>Pet</span><b id="h-pet"></b></div>
@@ -66,7 +68,7 @@ export class UI {
       <div class="crosshair" id="cross"><div class="ring"></div></div>
       <div class="hit-pips" id="pips"></div>
       <div class="prompt" id="prompt"></div>
-      <div class="hint" id="hint">Hold <kbd>LMB</kbd> mine · <kbd>E</kbd> interact · <kbd>I</kbd> inventory · <kbd>B</kbd> book · <kbd>Esc</kbd> menu</div>
+      <div class="hint" id="hint">Hold <kbd>LMB</kbd> mine · <kbd>E</kbd> interact · <kbd>I</kbd> inventory · <kbd>B</kbd> book · <kbd>J</kbd> quests · <kbd>G</kbd> gems · <kbd>Esc</kbd> menu</div>
       <div class="finds" id="finds"></div>
       <div class="toast-wrap" id="toasts"></div>
       <div id="banner-slot"></div>
@@ -85,6 +87,16 @@ export class UI {
     this.renderFinds();
     this.updateHUD();
     this.setupChat();
+    const tickEco = () => {
+      this.$('gems').textContent = formatBig(state.gems || 0);
+      const fmtT = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+      this.$('hud-boosts').innerHTML = activeBoosts().map((b) => `<span class="boost-chip">${b.icon} ×${b.mult} ${fmtT(b.left)}</span>`).join('');
+      const r = questsReady();
+      this.$('hud-quests').innerHTML = r ? `<span class="boost-chip" style="background:#2a6a2a">📜 ${r} quest${r > 1 ? 's' : ''} ready</span>` : '';
+    };
+    tickEco();
+    setInterval(tickEco, 1000);
+    bus.on('gems', tickEco); bus.on('boosts', () => { tickEco(); this.updateHUD(); }); bus.on('quests', tickEco);
     bus.on('coins', () => {});
     bus.on('state:reset', () => { this.displayCoins = 0; this.thumbs = {}; this.updateHUD(); this.renderFinds(); });
   }
@@ -251,6 +263,8 @@ export class UI {
       race: () => this.renderRace(),
       gamble: () => this.renderGamble(),
       leaderboard: () => this.renderLeaderboard(),
+      gemshop: () => this.renderGemShop(),
+      quests: () => this.renderQuests(),
       worlds: () => this.renderWorlds(),
       rooms: () => this.renderRooms(),
       settings: () => this.renderSettings(),
@@ -346,6 +360,43 @@ export class UI {
     }));
   }
 
+  renderGemShop() {
+    const b = this.body;
+    const gp = PETS.filter((p) => p.gems);
+    b.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span style="color:var(--muted)">Earn gems from Epic+ finds, races and daily quests.</span><b style="font-size:20px;color:#6fe8ff">💎 ${formatBig(state.gems || 0)}</b></div>
+      <h4 style="margin:6px 0">Boosts</h4>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px">${BOOSTS.map((x) => `<div class="item" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px">
+        <div style="font-size:26px">${x.icon}</div><b style="color:#fff">${esc(x.name)}</b><span style="color:var(--muted);font-size:12px">${esc(x.text)}</span>
+        <button class="btn" data-boost="${x.id}" ${(state.gems || 0) >= x.gems ? '' : 'disabled'} style="margin-top:4px">💎 ${x.gems}</button></div>`).join('')}</div>
+      <h4 style="margin:14px 0 6px">Gem pets</h4>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px">${gp.map((p) => { const own = state.ownedPets.includes(p.id); return `<div class="item" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px">
+        <b style="color:#fff">${esc(p.name)}</b><span style="color:var(--muted);font-size:12px">${formatMult(p.luck)} luck · ${p.speed} km/h · ${esc(p.abilityText)}</span>
+        ${own ? '<span style="color:#7fe08a">Owned</span>' : `<button class="btn" data-pet="${p.id}" ${(state.gems || 0) >= p.gems ? '' : 'disabled'}>💎 ${p.gems}</button>`}</div>`; }).join('')}</div>`;
+    b.querySelectorAll('[data-boost]').forEach((x) => x.addEventListener('click', () => {
+      if (buyBoost(x.dataset.boost)) { audio.ui('buy'); const d = BOOSTS.find((y) => y.id === x.dataset.boost); this.toast(`${d.icon} <b>${d.name}</b> active!`); } else audio.ui('deny');
+      this.renderGemShop();
+    }));
+    b.querySelectorAll('[data-pet]').forEach((x) => x.addEventListener('click', () => { bus.emit('buy:pet', x.dataset.pet); this.renderGemShop(); }));
+  }
+
+  renderQuests() {
+    const b = this.body;
+    const q = quests();
+    const msLeft = new Date(new Date().toDateString()).getTime() + 86400000 - Date.now();
+    b.innerHTML = `<p style="color:var(--muted);margin:0 0 10px">Three new quests every day. New quests in ${Math.floor(msLeft / 3600000)}h ${Math.floor((msLeft % 3600000) / 60000)}m.</p>
+      <div style="display:grid;gap:10px">${q.list.map((it) => { const done = it.progress >= it.target; const pct = Math.round((it.progress / it.target) * 100); return `<div class="item" style="display:block;padding:12px;${it.claimed ? 'opacity:.55' : ''}">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="color:#fff">${esc(it.text)}</b>
+        ${it.claimed ? '<span style="color:#7fe08a">Claimed ✓</span>' : done ? `<button class="btn" data-claim="${it.id}">Claim</button>` : `<span style="color:var(--muted)">${formatBig(it.progress)} / ${formatBig(it.target)}</span>`}</div>
+        <div class="progress" style="margin:8px 0 6px"><span style="width:${pct}%"></span></div>
+        <small style="color:var(--muted)">Reward: <b style="color:#6fe8ff">💎 ${it.gems}</b> + <b class="gold">${formatBig(it.coins)}</b> coins</small></div>`; }).join('')}</div>`;
+    b.querySelectorAll('[data-claim]').forEach((x) => x.addEventListener('click', () => {
+      const it = claimQuest(x.dataset.claim);
+      if (it) { audio.coins(10); this.toast(`Quest reward: <b style="color:#6fe8ff">+${it.gems} 💎</b> and <b class="gold">+${formatBig(it.coins)}</b>`); }
+      this.renderQuests();
+    }));
+    if (!this.questHook) this.questHook = bus.on('quests', () => { if (this.panelName === 'quests') this.renderQuests(); });
+  }
+
   renderLeaderboard(field = 'lifetimeCoins') {
     const TABS = [['lifetimeCoins', 'Total earned'], ['coins', 'Coins now'], ['racesWon', 'Races won']];
     this.body.innerHTML = `<div class="btn-row" style="justify-content:center;margin-bottom:10px">${TABS.map(([f, l]) => `<button class="${f === field ? 'btn' : 'btn-ghost'}" data-f="${f}">${l}</button>`).join('')}</div><div id="lb-list" style="color:var(--muted);text-align:center">Loading…</div>`;
@@ -378,6 +429,7 @@ export class UI {
     bet.value = formatBig(Math.floor(state.coins * 0.1));
     this.body.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => { bet.value = formatBig(Math.floor(state.coins * +b.dataset.f)); }));
     spinBtn.addEventListener('click', () => {
+      if (!this.spinning) questProgress('gamble', 1);
       if (this.spinning) return;
       let amt = Math.floor(parseBig(bet.value) || 0);
       if (!(amt > 0)) { msg.textContent = 'Enter a bet.'; return; }
@@ -475,7 +527,7 @@ export class UI {
       <div class="book">
         <div>
           <div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>Discovered ${found} / 70</b><span style="color:var(--muted)">${TIERS.filter((t) => state.tiersSeen[t.name]).length} / 17 tiers</span></div>
-          <div class="progress" style="margin-bottom:12px"><span style="width:${(found / 70) * 100}%"></span></div>
+          <div class="progress" style="margin-bottom:12px"><span style="width:${(found / ORES.length) * 100}%"></span></div>
           <div class="book-grid" id="bgrid"></div>
         </div>
         <div class="preview" id="bdetail"></div>
@@ -587,8 +639,9 @@ export class UI {
     list.innerHTML = PETS.map((p) => {
       const owned = state.ownedPets.includes(p.id);
       const eq = state.pet === p.id;
-      const pr = eq ? '<span class="pr eq">Equipped</span>' : owned ? '<span class="pr own">Owned</span>' : `<span class="pr">${formatBig(p.price)}</span>`;
-      return `<button class="item ${this.selected === p.id ? 'sel' : ''} ${!owned && state.coins < p.price ? 'locked' : ''}" data-id="${p.id}"><span class="nm">${esc(p.name)}</span><span class="sub">${formatMult(p.luck)} luck · ${p.speed} km/h</span>${pr}</button>`;
+      const pr = eq ? '<span class="pr eq">Equipped</span>' : owned ? '<span class="pr own">Owned</span>' : `<span class="pr">${p.gems ? '💎 ' + p.gems : formatBig(p.price)}</span>`;
+      const afford = p.gems ? (state.gems || 0) >= p.gems : state.coins >= p.price;
+      return `<button class="item ${this.selected === p.id ? 'sel' : ''} ${!owned && !afford ? 'locked' : ''}" data-id="${p.id}"><span class="nm">${esc(p.name)}</span><span class="sub">${formatMult(p.luck)} luck · ${p.speed} km/h</span>${pr}</button>`;
     }).join('');
     list.querySelectorAll('.item').forEach((b) => b.addEventListener('click', () => { audio.ui('click'); this.renderPetShop(b.dataset.id); }));
     const p = petById(this.selected);
@@ -606,6 +659,7 @@ export class UI {
       <p class="look">${cur && cur.id === p.id ? 'This pet is following you.' : `Luck vs ${cur ? esc(cur.name) : 'no pet'}: <b class="${ratio >= 1 ? 'better' : 'worse'}">${ratio >= 1 ? '×' + formatBig(ratio) + ' better' : '×' + formatBig(1 / ratio) + ' worse'}</b>.`}</p>
       <div class="btn-row" style="justify-content:flex-start">${owned
         ? (state.pet === p.id ? '<button class="btn-ghost" id="unequip">Unequip</button>' : '<button class="btn" id="equip">Equip</button>')
+        : p.gems ? `<button class="btn" id="buy" ${(state.gems || 0) >= p.gems ? '' : 'disabled'}>Buy for 💎 ${p.gems}</button>${(state.gems || 0) < p.gems ? `<span style="color:var(--muted);align-self:center">Need ${p.gems - (state.gems || 0)} more gems</span>` : ''}`
         : `<button class="btn" id="buy" ${state.coins >= p.price ? '' : 'disabled'}>Buy for ${formatBig(p.price)}</button>${state.coins < p.price ? `<span style="color:var(--muted);align-self:center">Need ${formatBig(p.price - state.coins)} more</span>` : ''}`}</div>`;
     d.querySelector('#buy')?.addEventListener('click', () => bus.emit('buy:pet', p.id));
     d.querySelector('#equip')?.addEventListener('click', () => bus.emit('equip:pet', p.id));
@@ -655,6 +709,8 @@ export class UI {
       <div class="acct" id="acct-set"></div>
       <div class="btn-row" style="justify-content:space-between">
         <button class="btn-ghost danger" id="reset">Reset save</button>
+        <button class="btn-ghost" id="open-quests">📜 Quests</button>
+        <button class="btn-ghost" id="open-gems">💎 Gem Shop</button>
         <button class="btn-ghost" id="open-rooms">🌐 Servers</button>
         <button class="btn-ghost" id="open-worlds">🌍 Worlds</button>
         <button class="btn-ghost" id="open-lb">🏆 Leaderboard</button>
@@ -664,6 +720,8 @@ export class UI {
     </div>`;
     const b = this.body;
     this.renderAccount(b.querySelector('#acct-set'));
+    b.querySelector('#open-quests')?.addEventListener('click', () => this.openPanel('quests', { title: 'Daily Quests' }));
+    b.querySelector('#open-gems')?.addEventListener('click', () => this.openPanel('gemshop', { title: 'Gem Shop' }));
     b.querySelector('#open-rooms')?.addEventListener('click', () => this.openPanel('rooms', { title: 'Servers' }));
     b.querySelector('#open-worlds')?.addEventListener('click', () => this.openPanel('worlds', { title: 'Worlds' }));
     b.querySelector('#open-lb')?.addEventListener('click', () => this.openPanel('leaderboard', { title: 'Leaderboard' }));
@@ -695,11 +753,12 @@ export class UI {
       <div class="row"><select id="ft">${TIERS.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}</select>
         <select id="fv"><option value="normal">Normal</option><option value="shiny">Shiny</option><option value="rainbow">Rainbow</option></select>
         <select id="ftr"><option value="random">Random trait</option><option value="none">No trait</option><option value="big">Big</option><option value="huge">Huge</option><option value="fire">Fire</option><option value="glitch">Glitch</option></select>
-        <button class="btn-ghost" id="force">Force this tier's reveal</button></div>
+        <button class="btn-ghost" id="force">Force this tier's reveal</button> <button class="btn-ghost" id="givegems">+1000 💎</button></div>
       <div class="row"><button class="btn-ghost" id="sim">Simulate 100,000 rolls</button><span style="color:var(--muted)">with ${esc(pick.name)} (${pick.dice}d6 ${formatMult(pick.power)}) and ${pet ? esc(pet.name) + ' ' + formatMult(pet.luck) : 'no pet'}</span></div>
       <pre id="simout">Run a simulation to compare observed drops with the exact expected odds.</pre>
     </div>`;
     const b = this.body;
+    b.querySelector('#givegems')?.addEventListener('click', () => bus.emit('dev:gems', 1000));
     b.querySelector('#give').addEventListener('click', () => { const v = parseBig(b.querySelector('#dc').value); if (Number.isFinite(v)) bus.emit('dev:coins', v); });
     b.querySelector('#unlock').addEventListener('click', () => bus.emit('dev:unlock'));
     b.querySelector('#force').addEventListener('click', () => bus.emit('dev:force', { tier: +b.querySelector('#ft').value, variant: b.querySelector('#fv').value, trait: b.querySelector('#ftr').value }));

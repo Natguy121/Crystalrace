@@ -32,6 +32,9 @@ function freshState() {
     recentFinds: [], // { oreId, variant, luck, at }
     totalMined: 0,
     racesWon: 0,
+    gems: 0,
+    boosts: {},
+    quests: null,
     settings: { ...DEFAULT_SETTINGS },
   };
 }

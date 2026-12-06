@@ -75,6 +75,15 @@ const RAW = [
   [68, 'Nameless Godshard', '???', '90Dc', '2UDc'],
   [69, 'Worldeater Oblivionite', '???', '300Dc', '6.7UDc'],
   [70, 'Omega Genesis, the Final Ore', '???', '1UDc', '23UDc'],
+  // Beyond the "final" ore.
+  [71, 'Ascendium', 'Transcendent', '3.3UDc', '80UDc'],
+  [72, 'Halo Heartstone', 'Transcendent', '11UDc', '270UDc'],
+  [73, 'Enlightenite', 'Transcendent', '37UDc', '930UDc'],
+  [74, 'Zenith Crown Crystal', 'Transcendent', '120UDc', '3.1DDc'],
+  [75, 'Multiversium', 'Omniversal', '410UDc', '11DDc'],
+  [76, 'Omniverse Shard', 'Omniversal', '1.4DDc', '38DDc'],
+  [77, 'Creation Engine Core', 'Omniversal', '4.5DDc', '130DDc'],
+  [78, 'The Everything Gem', 'Omniversal', '15DDc', '450DDc'],
 ];
 
 export const ORES = RAW.map(([id, name, tier, r, sell]) => ({

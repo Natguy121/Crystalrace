@@ -14,6 +14,8 @@ export const STATIONS = {
   gate: { name: 'Race Track', x: 0, z: 17.2, face: Math.PI },
   gamble: { name: 'Gamble Machine', x: 9, z: 8, face: -2.3 },
   portal: { name: 'World Portal', x: -9, z: 8, face: 2.3 },
+  gemshop: { name: 'Gem Shop', x: -15, z: 1.5, face: Math.PI / 2 },
+  quests: { name: 'Quest Board', x: 15, z: 1.5, face: -Math.PI / 2 },
 };
 
 function sign(text, w = 2.2) {
@@ -189,6 +191,61 @@ export function buildHub(scene, { addLantern }) {
     g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     animated.push((t) => { glow.material.opacity = 0.45 + 0.15 * Math.sin(t * 1.6); });
     colliders.push({ x: s.x, z: s.z, r: 1.0 });
+  }
+
+  // ---------------------------------------------------------- the gem shop
+  {
+    const s = STATIONS.gemshop;
+    const g = placeOnFloor(new THREE.Group(), s.x, s.z);
+    g.rotation.y = s.face;
+    scene.add(g);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1, 0.8), wood);
+    counter.position.y = 0.5;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.08, 0.9), new THREE.MeshStandardMaterial({ color: 0x2a6a8a, metalness: 0.6, roughness: 0.2 }));
+    top.position.y = 1.04;
+    const gemMat = new THREE.MeshStandardMaterial({ color: 0x40e0ff, emissive: 0x1a80ff, emissiveIntensity: 1.1, roughness: 0.05, metalness: 0.2, flatShading: true });
+    const big = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), gemMat);
+    big.scale.y = 1.4; big.position.y = 1.9;
+    const small = [-0.7, 0.7].map((x) => { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), gemMat); m.position.set(x, 1.2, 0.1); return m; });
+    const lbl = sign('GEM SHOP', 1.8);
+    lbl.position.set(0, 2.75, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.7, 6), wood);
+    pole.position.set(0, 1.9, -0.3);
+    g.add(counter, top, big, ...small, lbl, pole);
+    const gl = new THREE.PointLight(0x40c0ff, 5, 7, 2);
+    gl.position.set(0, 2, 0.8);
+    g.add(gl);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    animated.push((t) => { big.rotation.y = t * 0.8; big.position.y = 1.9 + Math.sin(t * 1.6) * 0.08; small.forEach((m, i) => { m.rotation.y = -t * 1.5; m.position.y = 1.2 + Math.sin(t * 2 + i * 2) * 0.05; }); });
+    colliders.push({ x: s.x, z: s.z, r: 1.3 });
+  }
+
+  // -------------------------------------------------------- the quest board
+  {
+    const s = STATIONS.quests;
+    const g = placeOnFloor(new THREE.Group(), s.x, s.z);
+    g.rotation.y = s.face;
+    scene.add(g);
+    for (const x of [-0.9, 0.9]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.4, 8), wood); p.position.set(x, 1.2, 0); g.add(p); }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(2, 1.3, 0.08), wood);
+    board.position.y = 1.55;
+    g.add(board);
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xf3e2b8, roughness: 0.9, emissive: 0x302010, emissiveIntensity: 0.3 });
+    const r = seeded(31);
+    for (let i = 0; i < 5; i++) { const pp = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.5), paperMat); pp.position.set(-0.7 + i * 0.35, 1.5 + (r() - 0.5) * 0.4, 0.05); pp.rotation.z = (r() - 0.5) * 0.3; g.add(pp); }
+    const lbl = sign('QUESTS', 1.6);
+    lbl.position.set(0, 2.45, 0.02);
+    g.add(lbl);
+    const pl = new THREE.PointLight(0xffd080, 3, 6, 2);
+    pl.position.set(0, 2.2, 0.8);
+    g.add(pl);
+    const bang = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTexture('!', { w: 128, h: 128, font: 'bold 110px sans-serif', color: '#ffd84a', stroke: '#402000' }), transparent: true, depthWrite: false }));
+    bang.scale.setScalar(0.6); bang.position.set(0, 3.05, 0);
+    g.add(bang);
+    anchors.questBang = bang;
+    g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    animated.push((t) => { bang.position.y = 3.05 + Math.sin(t * 3) * 0.08; });
+    colliders.push({ x: s.x, z: s.z, r: 1.2 });
   }
 
   // ------------------------------------------------------ the world portal

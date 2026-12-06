@@ -18,6 +18,9 @@ const RAW = [
   ['prism', 'Prism Pickaxe', 13, '10Qi', '2Dc', 'Rainbow glass head splitting light into colours'],
   ['solar', 'Solar Flare Pickaxe', 14, '1Sx', '80Dc', 'A blazing sun core with flares licking off it'],
   ['eternal', 'Eternal Pickaxe', 15, '100Sp', '5UDc', 'Black-and-white yin head wrapped in time rings'],
+  ['skyforged', 'Skyforged Pickaxe', 16, '10Oc', '300UDc', 'Marble and gold with feathered wings on the head'],
+  ['chrono', 'Chrono Pickaxe', 17, '1No', '20DDc', 'A clock face head with spinning hands'],
+  ['omniverse', 'Omniverse Pickaxe', 18, '1Dc', '2TDc', 'Every colour at once, with tiny worlds orbiting it'],
 ];
 
 export const PICKAXES = RAW.map(([id, name, dice, power, price, look], index) => ({
