@@ -273,6 +273,12 @@ export class UI {
     bus.on('rooms:chat', draw); bus.on('rooms:players', draw); bus.on('rooms:changed', draw);
     form.addEventListener('submit', (e) => { e.preventDefault(); const t = inp.value; inp.value = ''; inp.blur(); rooms.say(t).catch(() => this.toast('Message failed to send.')); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') inp.blur(); });
+    // Phones: the chat is a small strip; tap it to open the full chat.
+    const toggle = (e) => { if (!document.body.classList.contains('touch')) return; e.stopPropagation(); box.classList.toggle('open'); if (box.classList.contains('open')) log.scrollTop = log.scrollHeight; };
+    head.addEventListener('click', toggle);
+    log.addEventListener('click', (e) => { if (!box.classList.contains('open')) toggle(e); });
+    // Phones: tap the coins box to show or hide the stats.
+    this.$('hud').addEventListener('click', (e) => { if (document.body.classList.contains('touch')) { e.stopPropagation(); this.$('hud').classList.toggle('expanded'); } });
   }
 
   focusChat() { const i = this.$('chat-in'); if (i) setTimeout(() => i.focus(), 0); }

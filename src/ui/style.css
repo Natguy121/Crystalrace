@@ -314,3 +314,23 @@ body.touch .race-hud .speed { font-size: 38px; }
 .acct-btns .btn { padding: 10px 18px; font-size: 15px; }
 .acct-err { margin: 0; min-height: 1em; font-size: 13px; color: #ffb08a; }
 .acct .link { pointer-events: auto; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 13px; }
+
+/* ------------------------------------------------- compact phone HUD */
+body.touch .hud { pointer-events: auto; }
+body.touch .hud-rows { display: none; }
+body.touch .hud.expanded .hud-rows { display: grid; }
+body.touch .hud-coins::after { content: '▾'; margin-left: auto; color: var(--muted); font-size: 14px; }
+body.touch .hud.expanded .hud-coins::after { content: '▴'; }
+body.touch .finds { top: 74px; right: 10px; width: min(210px, 46vw); }
+body.touch .finds h4 { display: none; }
+body.touch .finds > :nth-child(n+3) { display: none; }
+body.touch .finds > * { font-size: 11px; padding: 6px 8px !important; }
+body.touch .chat { top: 74px; bottom: auto !important; left: 10px !important; width: min(250px, 50vw) !important; font-size: 11px !important; }
+body.touch .chat #chat-head { font-size: 11px; cursor: pointer; }
+body.touch .chat #chat-head::after { content: ' 💬'; }
+body.touch .chat #chat-log { max-height: 30px !important; overflow: hidden !important; padding: 3px 6px !important; background: rgba(0,0,0,.3) !important; }
+body.touch .hud.expanded ~ .chat { top: 236px; }
+body.touch .chat #chat-form { display: none !important; }
+body.touch .chat.open { left: 50% !important; transform: translateX(-50%); width: min(420px, 92vw) !important; z-index: 6; font-size: 13px !important; }
+body.touch .chat.open #chat-log { max-height: 34vh !important; overflow-y: auto !important; background: rgba(0,0,0,.75) !important; }
+body.touch .chat.open #chat-form { display: flex !important; }
