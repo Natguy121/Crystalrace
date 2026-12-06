@@ -177,7 +177,8 @@ async function boot() {
   player.onStep = (pos, k) => audio.footstep(pos, k);
 
   const headlamp = new THREE.SpotLight(0xffe2b8, 18, 26, 0.62, 0.7, 1.6);
-  headlamp.castShadow = q.shadows;
+  headlamp.castShadow = false;
+  headlamp.visible = false; // the flashlight was removed
   headlamp.shadow.mapSize.set(q.shadowSize, q.shadowSize);
   headlamp.shadow.bias = -0.0015;
   headlamp.shadow.normalBias = 0.03;
@@ -227,7 +228,7 @@ async function boot() {
     pet.setVisible(v);
     dice.group.visible = v;
     scene.fog.density = v ? worldFog : 0;
-    headlamp.visible = v;
+    headlamp.visible = false; // flashlight removed
   };
   const setPropsVisible = (v) => {
     for (const o of worldObjects) if (o !== cave && !o.isLight) o.visible = v;
