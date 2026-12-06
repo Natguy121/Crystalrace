@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { furMaps, scaleMaps, rockMaps, softSprite } from '../gfx/textures.js';
 import { makeCrystalMaterial } from '../world/crystals.js';
+import { PETS } from '../data/pets.js';
 
 function fur(color, sheen = 0xffffff, normalScale = 0.6) {
   const f = furMaps(256, 9);
@@ -409,8 +410,33 @@ export function buildPet(id) {
       r.extra = (t) => { halo.rotation.z = t; };
       break;
     }
-    default: return buildPet('mouse');
+    default: {
+      const def = PETS.find((x) => x.id === id);
+      if (!def || !def.base) return buildPet('mouse');
+      return derivedPet(def);
+    }
   }
   r.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
+  return r;
+}
+
+/** A later pet: an older model recoloured in `tint`, a little bigger, with a glowing aura. */
+function derivedPet(def) {
+  const r = buildPet(def.base);
+  const col = new THREE.Color(def.tint);
+  r.group.traverse((o) => {
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    o.material = o.material.clone();
+    o.material.color.lerp(col, 0.55);
+    if (o.material.emissive) { o.material.emissive.lerp(col, 0.5); o.material.emissiveIntensity = Math.max(o.material.emissiveIntensity || 0, 0.25); }
+  });
+  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: col.clone().multiplyScalar(0.45), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  aura.scale.setScalar(r.height * 3.2); aura.position.y = r.height * 0.7; r.root.add(aura);
+  const motes = [];
+  const mm = new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2.5) });
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), mm); r.root.add(m); motes.push(m); }
+  const prev = r.extra;
+  r.extra = (t) => { prev?.(t); motes.forEach((m, i) => { const a = t * 2 + i * 1.256; m.position.set(Math.cos(a) * r.height * 1.1, r.height * (0.5 + 0.3 * Math.sin(t * 3 + i)), Math.sin(a) * r.height * 1.1); }); aura.material.opacity = 0.6 + 0.25 * Math.sin(t * 2.5); };
+  r.group.scale.multiplyScalar(1.1);
   return r;
 }

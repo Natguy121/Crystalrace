@@ -1,4 +1,4 @@
-// 29 rarity tiers. Colours, reveal lengths and the ore ranges they cover.
+// 32 rarity tiers. Colours, reveal lengths and the ore ranges they cover.
 // `fakeout` names the tier whose glow a Secret+ reveal pretends to be first.
 export const TIERS = [
   { name: 'Common', from: 1, to: 4, color: '#9aa0a6', accent: '#d7d9db', seconds: 0.5 },
@@ -30,6 +30,9 @@ export const TIERS = [
   { name: 'Paradox', from: 149, to: 158, color: '#00ffa0', accent: '#ff3fb4', seconds: 17, fakeout: 'Secret' },
   { name: 'Singularity', from: 159, to: 168, color: '#7a2bff', accent: '#ff8af7', seconds: 18, fakeout: 'Cosmic' },
   { name: 'Absolute', from: 169, to: 178, color: '#ffffff', accent: '#ffffff', seconds: 20, prismatic: true, shifting: true, fakeout: 'Common' },
+  { name: 'Ethereal', from: 179, to: 193, color: '#bfe9ff', accent: '#ffffff', seconds: 20, prismatic: true, fakeout: 'Uncommon' },
+  { name: 'Supreme', from: 194, to: 208, color: '#ff2a2a', accent: '#ffd700', seconds: 20, fakeout: 'Rare' },
+  { name: 'Beyond', from: 209, to: 228, color: '#ffffff', accent: '#000000', seconds: 22, prismatic: true, shifting: true, fakeout: 'Common' },
 ];
 
 export const TIER_INDEX = Object.fromEntries(TIERS.map((t, i) => [t.name, i]));

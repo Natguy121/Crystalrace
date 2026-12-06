@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { woodMaps, metalMaps, scaleMaps, starfieldTexture, runeTexture, codeTexture, softSprite, sparkleSprite } from '../gfx/textures.js';
 import { makeNoise } from '../gfx/noise.js';
 import { makeCrystalMaterial } from '../world/crystals.js';
+import { PICKAXES } from '../data/pickaxes.js';
 
 const HANDLE = 0.78;
 
@@ -402,8 +403,11 @@ export function buildPickaxe(id, { transmission = true } = {}) {
       group.userData.trail = new THREE.Color(2, 1, 2.6);
       break;
     }
-    default:
-      return buildPickaxe('rusty');
+    default: {
+      const def = PICKAXES.find((x) => x.id === id);
+      if (!def || !def.base) return buildPickaxe('rusty');
+      return derivedPickaxe(def, { transmission });
+    }
   }
   group.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   const glowLevel = { rusty: 0, iron: 0, golden: 0.2, diamond: 0.5, mythril: 0.6, dragonfire: 0.9, galaxy: 0.9, omega: 1, celestial: 1, reality: 1, developer: 1, infinity: 1.4, prism: 1.4, solar: 1.6, eternal: 1.6, skyforged: 1.6, chrono: 1.6, omniverse: 1.8 }[id] || 0;
@@ -439,4 +443,27 @@ function crackNormal() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(3, 3);
   return t;
+}
+
+/** A later pickaxe: an older model recoloured in `tint`, with orbiting gems and an aura. */
+function derivedPickaxe(def, opts) {
+  const p = buildPickaxe(def.base, opts);
+  const col = new THREE.Color(def.tint);
+  p.head.traverse((o) => {
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    o.material = o.material.clone();
+    o.material.color.lerp(col, 0.65);
+    if (o.material.emissive) { o.material.emissive.copy(col); o.material.emissiveIntensity = 0.5; }
+  });
+  const gemMat = new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(2.4) });
+  const n = 3 + (def.index % 4);
+  const gems = [];
+  for (let i = 0; i < n; i++) { const g = new THREE.Mesh(new THREE.OctahedronGeometry(0.018), gemMat); p.head.add(g); gems.push(g); }
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softSprite(), color: col.clone().multiplyScalar(0.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.setScalar(0.8); p.head.add(halo);
+  p.group.userData.trail = col.clone().multiplyScalar(2.5);
+  const base = p.update;
+  p.update = (t, dt) => { base(t, dt); gems.forEach((g, i) => { const a = t * 1.6 + (i / n) * Math.PI * 2; g.position.set(Math.cos(a) * 0.22, Math.sin(a * 2) * 0.04, Math.sin(a) * 0.22); g.rotation.y = t * 3; }); halo.material.opacity = 0.7 + Math.sin(t * 3) * 0.2; };
+  p.id = def.id;
+  return p;
 }

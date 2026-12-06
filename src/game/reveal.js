@@ -469,7 +469,7 @@ export class RevealDirector {
 
   // ------------------------------------------------------------ scripts
   script(i) {
-    const s = [this.common, this.uncommon, this.rare, this.epic, this.legendary, this.mythic, this.divine, this.secret, this.impossible, this.illuminati, this.celestial, this.cosmic, this.ancient, this.forbidden, this.realityBreaking, this.developer, this.unknown, this.transcendent, this.omniversal, this.eternal, this.infinite, this.primordial, this.abyssal, this.astral, this.chaotic, this.sovereign, this.paradox, this.singularity, this.absolute][i];
+    const s = [this.common, this.uncommon, this.rare, this.epic, this.legendary, this.mythic, this.divine, this.secret, this.impossible, this.illuminati, this.celestial, this.cosmic, this.ancient, this.forbidden, this.realityBreaking, this.developer, this.unknown, this.transcendent, this.omniversal, this.eternal, this.infinite, this.primordial, this.abyssal, this.astral, this.chaotic, this.sovereign, this.paradox, this.singularity, this.absolute, this.astral, this.sovereign, this.absolute][i];
     return s.call(this);
   }
 
