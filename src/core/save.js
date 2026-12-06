@@ -1,5 +1,7 @@
 // Game state and autosave to localStorage.
 import { bus } from './events.js';
+import { PICKAXES } from '../data/pickaxes.js';
+import { PETS } from '../data/pets.js';
 
 const KEY = 'crystal-mine-save-v1';
 
@@ -37,6 +39,7 @@ function freshState() {
     quests: null,
     purgedNewOres: true,
     purged50: true,
+    purgedGear: true,
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -49,7 +52,7 @@ export function loadGame() {
     if (!raw) return false;
     const data = JSON.parse(raw);
     const fresh = freshState();
-    Object.assign(state, fresh, { purgedNewOres: false, purged50: false }, data, { settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } });
+    Object.assign(state, fresh, { purgedNewOres: false, purged50: false, purgedGear: false }, data, { settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } });
     purgeNewOres();
     return true;
   } catch (e) {
@@ -105,6 +108,7 @@ export function spendCoins(n) {
  *  anything found before that change is taken away once. */
 export function purgeNewOres() {
   purge50();
+  purgeGear();
   if (state.purgedNewOres) return;
   const isNew = (id) => Number(id) >= 79;
   for (const id of Object.keys(state.discovered || {})) if (isNew(id)) delete state.discovered[id];
@@ -127,4 +131,23 @@ export function purge50() {
   state.coins = Math.min(state.coins || 0, COIN_CAP);
   state.lifetimeCoins = Math.min(state.lifetimeCoins || 0, COIN_CAP);
   state.purged50 = true;
+}
+
+/** One-time reset: keep only pickaxes and pets that cost 1DDc or less (gem pets stay). */
+export function purgeGear() {
+  if (state.purgedGear) return;
+  const okPick = (id) => { const p = PICKAXES.find((x) => x.id === id); return p && p.price <= COIN_CAP; };
+  const okPet = (id) => { const p = PETS.find((x) => x.id === id); return p && (p.gems > 0 || p.price <= COIN_CAP); };
+  state.ownedPickaxes = (state.ownedPickaxes || []).filter(okPick);
+  if (!state.ownedPickaxes.includes('rusty')) state.ownedPickaxes.unshift('rusty');
+  if (!state.ownedPickaxes.includes(state.pickaxe)) {
+    // Equip the best one still owned.
+    state.pickaxe = state.ownedPickaxes.map((id) => PICKAXES.find((x) => x.id === id)).sort((a, b) => b.index - a.index)[0].id;
+  }
+  state.ownedPets = (state.ownedPets || []).filter(okPet);
+  if (state.pet && !state.ownedPets.includes(state.pet)) {
+    const best = state.ownedPets.map((id) => PETS.find((x) => x.id === id)).sort((a, b) => b.luck - a.luck)[0];
+    state.pet = best ? best.id : null;
+  }
+  state.purgedGear = true;
 }

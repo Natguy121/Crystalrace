@@ -65,6 +65,7 @@ export const account = {
       Object.assign(state, data, { settings: state.settings });
       state.purgedNewOres = !!data.purgedNewOres;
       state.purged50 = !!data.purged50;
+      state.purgedGear = !!data.purgedGear;
       purgeNewOres();
       saveGame(true);
       bus.emit('account:loaded');
