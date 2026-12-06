@@ -35,6 +35,7 @@ function freshState() {
     gems: 0,
     boosts: {},
     quests: null,
+    purgedNewOres: true,
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -47,7 +48,8 @@ export function loadGame() {
     if (!raw) return false;
     const data = JSON.parse(raw);
     const fresh = freshState();
-    Object.assign(state, fresh, data, { settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } });
+    Object.assign(state, fresh, { purgedNewOres: false }, data, { settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } });
+    purgeNewOres();
     return true;
   } catch (e) {
     console.warn('Save could not be loaded', e);
@@ -96,4 +98,16 @@ export function spendCoins(n) {
   markDirty();
   bus.emit('coins', state.coins);
   return true;
+}
+
+/** The 100 ores added later (ids 79+) were made rarer than every old ore, so
+ *  anything found before that change is taken away once. */
+export function purgeNewOres() {
+  if (state.purgedNewOres) return;
+  const isNew = (id) => Number(id) >= 79;
+  for (const id of Object.keys(state.discovered || {})) if (isNew(id)) delete state.discovered[id];
+  for (const k of Object.keys(state.inventory || {})) if (isNew(k.split(':')[0])) delete state.inventory[k];
+  state.recentFinds = (state.recentFinds || []).filter((f) => !isNew(f.oreId));
+  if (state.bestFind && isNew(state.bestFind.oreId)) state.bestFind = null;
+  state.purgedNewOres = true;
 }

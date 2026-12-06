@@ -2,7 +2,7 @@
 // Firestore at players/{uid}. Firebase loads from Google's CDN only when a
 // config is set, so the game stays small and works offline without it.
 import { firebaseConfig } from './firebase-config.js';
-import { state, saveGame } from '../core/save.js';
+import { state, saveGame, purgeNewOres } from '../core/save.js';
 import { bus } from '../core/events.js';
 
 const V = '11.0.2';
@@ -62,6 +62,8 @@ export const account = {
     if (cloudAhead) {
       const data = JSON.parse(cloud.save);
       Object.assign(state, data, { settings: state.settings });
+      state.purgedNewOres = !!data.purgedNewOres;
+      purgeNewOres();
       saveGame(true);
       bus.emit('account:loaded');
       location.reload(); // rebuild the world from the loaded save
