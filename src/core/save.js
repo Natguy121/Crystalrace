@@ -36,6 +36,7 @@ function freshState() {
     boosts: {},
     quests: null,
     purgedNewOres: true,
+    purged50: true,
     settings: { ...DEFAULT_SETTINGS },
   };
 }
@@ -48,7 +49,7 @@ export function loadGame() {
     if (!raw) return false;
     const data = JSON.parse(raw);
     const fresh = freshState();
-    Object.assign(state, fresh, { purgedNewOres: false }, data, { settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } });
+    Object.assign(state, fresh, { purgedNewOres: false, purged50: false }, data, { settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}) } });
     purgeNewOres();
     return true;
   } catch (e) {
@@ -103,6 +104,7 @@ export function spendCoins(n) {
 /** The 100 ores added later (ids 79+) were made rarer than every old ore, so
  *  anything found before that change is taken away once. */
 export function purgeNewOres() {
+  purge50();
   if (state.purgedNewOres) return;
   const isNew = (id) => Number(id) >= 79;
   for (const id of Object.keys(state.discovered || {})) if (isNew(id)) delete state.discovered[id];
@@ -110,4 +112,19 @@ export function purgeNewOres() {
   state.recentFinds = (state.recentFinds || []).filter((f) => !isNew(f.oreId));
   if (state.bestFind && isNew(state.bestFind.oreId)) state.bestFind = null;
   state.purgedNewOres = true;
+}
+
+
+export const COIN_CAP = 1e39; // 1DDc
+/** One-time reset: take away every ore from #50 up and cap coins at 1DDc. */
+export function purge50() {
+  if (state.purged50) return;
+  const isHigh = (id) => Number(id) >= 50;
+  for (const id of Object.keys(state.discovered || {})) if (isHigh(id)) delete state.discovered[id];
+  for (const k of Object.keys(state.inventory || {})) if (isHigh(k.split(':')[0])) delete state.inventory[k];
+  state.recentFinds = (state.recentFinds || []).filter((f) => !isHigh(f.oreId));
+  if (state.bestFind && isHigh(state.bestFind.oreId)) state.bestFind = null;
+  state.coins = Math.min(state.coins || 0, COIN_CAP);
+  state.lifetimeCoins = Math.min(state.lifetimeCoins || 0, COIN_CAP);
+  state.purged50 = true;
 }

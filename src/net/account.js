@@ -2,7 +2,7 @@
 // Firestore at players/{uid}. Firebase loads from Google's CDN only when a
 // config is set, so the game stays small and works offline without it.
 import { firebaseConfig } from './firebase-config.js';
-import { state, saveGame, purgeNewOres } from '../core/save.js';
+import { state, saveGame, purgeNewOres, COIN_CAP } from '../core/save.js';
 import { bus } from '../core/events.js';
 
 const V = '11.0.2';
@@ -54,7 +54,8 @@ export const account = {
     const cloud = snap.exists() ? snap.data() : null;
     // Take the cloud save if it is newer, or if it has more progress than this
     // browser (a fresh browser must never overwrite a real account).
-    const cloudAhead = cloud && cloud.save && ((cloud.lifetimeCoins || 0) > (state.lifetimeCoins || 0) || (cloud.savedAt || 0) > (state.savedAt || 0));
+    const cloudLife = Math.min(cloud?.lifetimeCoins || 0, COIN_CAP); // matches the one-time coin cap
+    const cloudAhead = cloud && cloud.save && (cloudLife > (state.lifetimeCoins || 0) || (cloud.savedAt || 0) > (state.savedAt || 0));
     if (cloud && cloud.save && !cloudAhead) {
       // About to replace the cloud save: keep the old one as a backup first.
       try { await this.fb.fs.setDoc(this.ref(), { backupSave: cloud.save, backupAt: cloud.savedAt || 0 }, { merge: true }); } catch (e) { console.warn(e); }
@@ -63,6 +64,7 @@ export const account = {
       const data = JSON.parse(cloud.save);
       Object.assign(state, data, { settings: state.settings });
       state.purgedNewOres = !!data.purgedNewOres;
+      state.purged50 = !!data.purged50;
       purgeNewOres();
       saveGame(true);
       bus.emit('account:loaded');
