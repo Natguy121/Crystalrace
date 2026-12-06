@@ -56,6 +56,6 @@ const RAW = [
 
 export const PICKAXES = RAW.map(([id, name, dice, power, price, look, base, tint], index) => ({
   // Prices of the first 12 were cut to an eighth.
-  id, name, dice, power: parseBig(power), price: (index > 0 && index < 12 ? parseBig(price) / 8 : parseBig(price)) * Math.pow(3, Math.max(0, index - 5)), // better pickaxes cost 3x more per step from Dragonfire up look, index, base, tint,
+  id, name, dice, power: parseBig(power), price: (index > 0 && index < 12 ? parseBig(price) / 8 : parseBig(price)) * Math.pow(3, Math.max(0, index - 5)), look, index, base, tint, // better pickaxes cost 3x more per step from Galaxy up
 }));
 export const pickaxeById = (id) => PICKAXES.find((p) => p.id === id);
