@@ -3,7 +3,7 @@ import { rollTrait } from '../data/traits.js';
 // Ores are checked from 70 down to 2; each succeeds with min(1, Luck / R) and
 // the first success wins. If none succeeds the player gets Stone. High luck
 // therefore stops the weakest ores from dropping, by design.
-import { ORES } from '../data/ores.js';
+import { ORES, ORES_BY_RARITY } from '../data/ores.js';
 
 export const VARIANTS = {
   normal: { id: 'normal', name: '', mult: 1 },
@@ -24,12 +24,12 @@ export function computeLuck(dice, pickaxePower, petMult = 1) {
 }
 
 export function chooseOre(luck, rng = Math.random) {
-  for (let i = ORES.length - 1; i >= 1; i--) {
-    const ore = ORES[i];
+  for (let i = ORES_BY_RARITY.length - 1; i >= 1; i--) {
+    const ore = ORES_BY_RARITY[i];
     const p = Math.min(1, luck / ore.rarity);
     if (rng() < p) return ore;
   }
-  return ORES[0];
+  return ORES_BY_RARITY[0];
 }
 
 export function rollVariant(rng = Math.random) {
@@ -54,13 +54,14 @@ export function rollOutcome({ diceCount, power, petMult }, rng = Math.random) {
 export function exactOreOdds(luck) {
   const probs = new Array(ORES.length).fill(0);
   let remaining = 1;
-  for (let i = ORES.length - 1; i >= 1; i--) {
-    const p = Math.min(1, luck / ORES[i].rarity);
-    probs[i] = remaining * p;
+  for (let i = ORES_BY_RARITY.length - 1; i >= 1; i--) {
+    const o = ORES_BY_RARITY[i];
+    const p = Math.min(1, luck / o.rarity);
+    probs[o.id - 1] = remaining * p;
     remaining *= 1 - p;
     if (remaining <= 0) break;
   }
-  probs[0] += remaining;
+  probs[ORES_BY_RARITY[0].id - 1] += remaining;
   return probs;
 }
 

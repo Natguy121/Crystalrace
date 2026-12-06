@@ -526,7 +526,7 @@ export class UI {
     this.body.innerHTML = `
       <div class="book">
         <div>
-          <div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>Discovered ${found} / 70</b><span style="color:var(--muted)">${TIERS.filter((t) => state.tiersSeen[t.name]).length} / 17 tiers</span></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>Discovered ${found} / ${ORES.length}</b><span style="color:var(--muted)">${TIERS.filter((t) => state.tiersSeen[t.name]).length} / ${TIERS.length} tiers</span></div>
           <div class="progress" style="margin-bottom:12px"><span style="width:${(found / ORES.length) * 100}%"></span></div>
           <div class="book-grid" id="bgrid"></div>
         </div>
@@ -534,11 +534,11 @@ export class UI {
       </div>`;
     const grid = this.body.querySelector('#bgrid');
     const prev = this.ensurePreview();
-    grid.innerHTML = ORES.map((o) => {
+    grid.innerHTML = [...ORES].sort((a, b) => TIER_INDEX[a.tier] - TIER_INDEX[b.tier] || a.rarity - b.rarity).map((o) => {
       const d = state.discovered[o.id];
       const t = tierOf(o.tier);
       const c = t.color === '#3a1458' ? t.accent : t.color;
-      return `<button class="cell ${d ? 'found' : ''}" data-id="${o.id}" style="--c:${c}" aria-label="${d ? esc(o.name) : 'Undiscovered ore ' + o.id}"><span class="no">${o.id}</span></button>`;
+      return `<button class="cell ${d ? 'found' : ''}" data-id="${o.id}" style="--c:${c}" aria-label="${d ? esc(o.name) : 'Undiscovered ore ' + o.bookNo}"><span class="no">${o.bookNo}</span></button>`;
     }).join('');
     // Thumbnails are rendered lazily, a few per frame.
     const cells = [...grid.querySelectorAll('.cell')];
@@ -570,7 +570,7 @@ export class UI {
     const el = this.body.querySelector('#bdetail');
     el.innerHTML = `<div class="stage" id="bstage"></div>
       <h3 style="color:${d ? c : 'var(--muted)'}">${d ? esc(o.name) : 'Undiscovered'}</h3>
-      <p class="look">#${o.id} · ${esc(o.tier)}</p>
+      <p class="look">#${o.bookNo} · ${esc(o.tier)}</p>
       <div class="statgrid">
         <div><small>Rarity</small><b>1 in ${formatBig(o.rarity)}</b></div>
         <div><small>Sell value</small><b>${d ? formatBig(o.sell) : '?'}</b></div>
