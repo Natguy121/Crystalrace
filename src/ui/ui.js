@@ -74,7 +74,7 @@ export class UI {
       <div id="card-slot"></div>
       <div id="race-slot"></div>
       <div id="fx-slot"></div>
-      <div class="chat" id="chat" style="display:none;position:absolute;left:16px;bottom:70px;width:min(340px,70vw);z-index:5;font-size:13px;pointer-events:auto">
+      <div class="chat" id="chat" style="display:none;position:absolute;left:16px;bottom:70px;width:min(340px,70vw);font-size:13px;pointer-events:auto">
         <div id="chat-head" style="color:#ffd060;font-weight:bold;margin-bottom:4px;text-shadow:0 1px 2px #000"></div>
         <div id="chat-log" style="max-height:160px;overflow-y:auto;background:rgba(0,0,0,.45);border-radius:8px;padding:6px 8px;color:#fff;text-shadow:0 1px 2px #000"></div>
         <form id="chat-form" style="display:flex;gap:4px;margin-top:4px"><input id="chat-in" maxlength="140" placeholder="Press T to chat" autocomplete="off" style="flex:1;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:5px 8px"><button class="btn" style="padding:4px 10px">Send</button></form>
@@ -266,7 +266,7 @@ export class UI {
     const draw = () => {
       box.style.display = rooms.room ? 'block' : 'none';
       if (!rooms.room) return;
-      head.textContent = `🌐 ${rooms.room.name} · code ${rooms.room.id} · ${rooms.players.size + 1} online`;
+      head.textContent = rooms.isPublic ? `🌐 Public server · ${rooms.players.size + 1} online` : `🔒 ${rooms.room.name} · code ${rooms.room.id} · ${rooms.players.size + 1} online`;
       log.innerHTML = rooms.chat.map((m) => m.system ? `<div style="color:#9fd8ff"><i>${esc(m.system && !m.text.startsWith(m.name) ? m.name + ' ' + m.text : m.text)}</i></div>` : `<div><b style="color:#ffd060">${esc(m.name)}:</b> ${esc(m.text)}</div>`).join('');
       log.scrollTop = log.scrollHeight;
     };
@@ -280,42 +280,42 @@ export class UI {
   renderRooms() {
     const b = this.body;
     if (!account.user) {
-      b.innerHTML = `<p>Sign in to play online with friends.</p><div class="acct" id="acct-rooms"></div>`;
+      b.innerHTML = `<p>Sign in to go online. You'll join the public server automatically and can make private servers for your friends.</p><div class="acct" id="acct-rooms"></div>`;
       this.renderAccount(b.querySelector('#acct-rooms'));
       return;
     }
-    if (rooms.room) {
-      const list = [...rooms.players.values()];
-      b.innerHTML = `<div style="text-align:center">
-        <div style="color:var(--muted)">You're in</div><h3 style="margin:4px 0">${esc(rooms.room.name)}</h3>
-        <div style="font-size:28px;letter-spacing:6px;font-weight:bold;color:#ffd060;margin:6px 0">${rooms.room.id}</div>
-        <div style="color:var(--muted);margin-bottom:10px">Share this code so friends can join. ${rooms.room.public ? 'This room is public.' : 'This room is private.'}</div>
-        <div style="text-align:left;margin:0 auto 12px;max-width:320px"><b>Players (${list.length + 1})</b><div>• ${esc(account.user.name)} (you)</div>${list.map((p) => `<div>• ${esc(p.name)} <span style="color:var(--muted)">· World ${(p.world ?? 0) + 1}</span></div>`).join('')}</div>
-        <div style="color:var(--muted);font-size:12px;margin-bottom:10px">Players in the same world see each other. Press <kbd>T</kbd> to chat.</div>
-        <button class="btn-ghost danger" id="r-leave">Leave room</button></div>`;
-      b.querySelector('#r-leave').addEventListener('click', async () => { await rooms.leave(); this.renderRooms(); });
-      if (!this.roomsHook) this.roomsHook = bus.on('rooms:players', () => { if (this.panelName === 'rooms') this.renderRooms(); });
+    if (!this.roomsHook) this.roomsHook = bus.on('rooms:players', () => { if (this.panelName === 'rooms') this.renderRooms(); });
+    if (!this.roomsHook2) this.roomsHook2 = bus.on('rooms:changed', () => { if (this.panelName === 'rooms') this.renderRooms(); });
+    const r = rooms.room;
+    const list = [...rooms.players.values()];
+    const who = `<div style="text-align:left;margin:8px 0 12px;max-height:150px;overflow-y:auto"><b>Online here (${r ? list.length + 1 : 0})</b><div>• ${esc(account.user.name)} (you)</div>${list.map((p) => `<div>• ${esc(p.name)} <span style="color:var(--muted)">· World ${(p.world ?? 0) + 1}</span></div>`).join('')}</div>`;
+    const msg = '<div id="r-msg" style="color:#ff8080;margin-top:8px"></div>';
+    if (!r) {
+      b.innerHTML = `<p style="color:var(--muted)">Connecting to the public server…</p>${msg}`;
       return;
     }
-    b.innerHTML = `<div style="display:grid;gap:14px">
-      <div><b>Join with a code</b><div style="display:flex;gap:6px;margin-top:6px"><input id="r-code" maxlength="6" placeholder="ABC123" style="text-transform:uppercase;width:120px"><button class="btn" id="r-join">Join</button></div></div>
-      <div><b>Create a room</b><div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;align-items:center"><input id="r-name" maxlength="30" placeholder="Room name"><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="r-pub" checked> Public</label><button class="btn" id="r-create">Create</button></div></div>
-      <div><b>Public rooms</b> <button class="btn-ghost" id="r-refresh" style="padding:2px 8px">↻</button><div id="r-list" style="margin-top:6px;color:var(--muted)">Loading…</div></div>
-      <div id="r-msg" style="color:#ff8080"></div></div>`;
-    const msg = b.querySelector('#r-msg');
-    const go = async (fn) => { msg.textContent = ''; try { await fn(); if (this.panelName === 'rooms') this.renderRooms(); } catch (e) { console.warn(e); msg.textContent = e.message && e.message.length < 80 ? e.message : 'Couldn\u2019t connect. Check the Firestore rules.'; } };
-    b.querySelector('#r-join').addEventListener('click', () => go(() => rooms.join(b.querySelector('#r-code').value)));
-    b.querySelector('#r-create').addEventListener('click', () => go(() => rooms.create(b.querySelector('#r-name').value, b.querySelector('#r-pub').checked)));
-    const load = () => {
-      const el = b.querySelector('#r-list');
-      rooms.list().then((rs) => {
-        if (this.body !== b) return;
-        el.innerHTML = rs.length ? rs.map((r) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)"><span style="color:#fff">${esc(r.name)} <small style="color:var(--muted)">by ${esc(r.hostName || '?')}</small></span><button class="btn" data-id="${esc(r.id)}" style="padding:3px 10px">Join</button></div>`).join('') : 'No public rooms right now. Create one!';
-        el.querySelectorAll('[data-id]').forEach((x) => x.addEventListener('click', () => go(() => rooms.join(x.dataset.id))));
-      }).catch((e) => { console.warn(e); el.textContent = 'Couldn\u2019t load rooms. Check the Firestore rules.'; });
-    };
-    b.querySelector('#r-refresh').addEventListener('click', load);
-    load();
+    const go = async (fn) => { const m = b.querySelector('#r-msg'); if (m) m.textContent = ''; try { await fn(); } catch (e) { console.warn(e); const m2 = this.body.querySelector('#r-msg'); if (m2) m2.textContent = e.message && e.message.length < 80 ? e.message : 'Couldn\u2019t connect. Check the Firestore rules.'; } };
+    if (rooms.isPublic) {
+      b.innerHTML = `<div>
+        <div style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:#40ff80;box-shadow:0 0 8px #40ff80"></span><b>You're on the Public server</b></div>
+        <div style="color:var(--muted);font-size:13px;margin-top:4px">Everyone who's signed in plays here together. Players in the same world see each other. Press <kbd>T</kbd> to chat.</div>
+        ${who}
+        <div style="display:grid;gap:12px;border-top:1px solid rgba(255,255,255,.1);padding-top:12px">
+          <div><b>🔒 Make a private server</b><div style="color:var(--muted);font-size:12px">Only people with the code can join.</div><div style="display:flex;gap:6px;margin-top:6px"><input id="r-name" maxlength="30" placeholder="Server name"><button class="btn" id="r-create">Create</button></div></div>
+          <div><b>Join a private server</b><div style="display:flex;gap:6px;margin-top:6px"><input id="r-code" maxlength="6" placeholder="CODE" style="text-transform:uppercase;width:120px"><button class="btn" id="r-join">Join</button></div></div>
+        </div>${msg}</div>`;
+      b.querySelector('#r-create').addEventListener('click', () => go(() => rooms.create(b.querySelector('#r-name').value)));
+      b.querySelector('#r-join').addEventListener('click', () => go(() => rooms.join(b.querySelector('#r-code').value).catch(async (e) => { if (!rooms.room) await rooms.joinPublic(); throw e; })));
+      return;
+    }
+    b.innerHTML = `<div style="text-align:center">
+      <div style="color:var(--muted)">🔒 Private server</div><h3 style="margin:4px 0">${esc(r.name)}</h3>
+      <div style="font-size:30px;letter-spacing:6px;font-weight:bold;color:#ffd060;margin:6px 0">${r.id}</div>
+      <div style="color:var(--muted);margin-bottom:6px">Share this code with friends so they can join.</div>
+      ${who}
+      <button class="btn-ghost" id="r-copy">Copy code</button> <button class="btn" id="r-public">Back to Public server</button>${msg}</div>`;
+    b.querySelector('#r-copy').addEventListener('click', () => { navigator.clipboard?.writeText(r.id); this.toast('Code copied'); });
+    b.querySelector('#r-public').addEventListener('click', () => go(() => rooms.backToPublic()));
   }
 
   renderWorlds() {
@@ -649,7 +649,7 @@ export class UI {
       <div class="acct" id="acct-set"></div>
       <div class="btn-row" style="justify-content:space-between">
         <button class="btn-ghost danger" id="reset">Reset save</button>
-        <button class="btn-ghost" id="open-rooms">🌐 Online rooms</button>
+        <button class="btn-ghost" id="open-rooms">🌐 Servers</button>
         <button class="btn-ghost" id="open-worlds">🌍 Worlds</button>
         <button class="btn-ghost" id="open-lb">🏆 Leaderboard</button>
         <button class="btn" id="resume">Resume</button>
@@ -658,7 +658,7 @@ export class UI {
     </div>`;
     const b = this.body;
     this.renderAccount(b.querySelector('#acct-set'));
-    b.querySelector('#open-rooms')?.addEventListener('click', () => this.openPanel('rooms', { title: 'Online Rooms' }));
+    b.querySelector('#open-rooms')?.addEventListener('click', () => this.openPanel('rooms', { title: 'Servers' }));
     b.querySelector('#open-worlds')?.addEventListener('click', () => this.openPanel('worlds', { title: 'Worlds' }));
     b.querySelector('#open-lb')?.addEventListener('click', () => this.openPanel('leaderboard', { title: 'Leaderboard' }));
     if (!this.acctHook) this.acctHook = bus.on('account', () => { const a = this.panel && this.body.querySelector('#acct-set'); if (a) this.renderAccount(a); });

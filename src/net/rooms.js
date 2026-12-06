@@ -5,7 +5,8 @@
 import { account } from './account.js';
 import { bus } from '../core/events.js';
 
-const STALE = 20000; // a player who hasn't updated for this long has left
+export const PUBLIC_ID = 'PUBLIC';
+const STALE = 25000; // a player who hasn't updated for this long has left
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const rooms = {
@@ -32,16 +33,32 @@ export const rooms = {
     const { fs, db } = this;
     let id = '';
     for (let i = 0; i < 6; i++) id += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-    await fs.setDoc(fs.doc(db, 'rooms', id), { name: (name || `${this.me.name}'s room`).slice(0, 30), host: this.me.uid, hostName: this.me.name, public: !!isPublic, createdAt: Date.now(), activeAt: Date.now(), players: 1 });
+    await fs.setDoc(fs.doc(db, 'rooms', id), { name: (name || `${this.me.name}'s server`).slice(0, 30), host: this.me.uid, hostName: this.me.name, public: false, createdAt: Date.now(), activeAt: Date.now(), players: 1 });
+    await this.leave(true);
     await this.join(id);
     return id;
   },
+
+  get isPublic() { return this.room?.id === PUBLIC_ID; },
+
+  /** Everyone signed in starts on the shared public server. */
+  async joinPublic() {
+    if (!this.ready()) return;
+    const { fs, db } = this;
+    const ref = fs.doc(db, 'rooms', PUBLIC_ID);
+    const snap = await fs.getDoc(ref);
+    if (!snap.exists()) await fs.setDoc(ref, { name: 'Public server', host: this.me.uid, hostName: 'everyone', public: true, createdAt: Date.now(), activeAt: Date.now() });
+    await this.join(PUBLIC_ID);
+  },
+
+  /** Leave a private server and go back to the public one. */
+  async backToPublic() { await this.leave(true); await this.joinPublic(); },
 
   async join(code) {
     const id = String(code || '').trim().toUpperCase();
     const { fs, db } = this;
     const snap = await fs.getDoc(fs.doc(db, 'rooms', id));
-    if (!snap.exists()) throw new Error('No room with that code.');
+    if (!snap.exists()) throw new Error('No private server with that code.');
     await this.leave();
     this.room = { id, ...snap.data() };
     this.players.clear();
@@ -59,15 +76,15 @@ export const rooms = {
       this.chat = qs.docs.map((d) => d.data()).reverse();
       bus.emit('rooms:chat');
     }));
-    this.say(`${this.me.name} joined the room`, true);
+    this.say(`${this.me.name} joined`, true).catch(() => {});
     bus.emit('rooms:changed');
   },
 
-  async leave() {
+  async leave(quiet = false) {
     if (!this.room) return;
     const { fs, db } = this;
     const id = this.room.id;
-    try { await this.say(`${this.me.name} left the room`, true); } catch { /* offline */ }
+    if (!quiet) { try { await this.say(`${this.me.name} left`, true); } catch { /* offline */ } }
     this.unsub.forEach((u) => u());
     this.unsub = [];
     try { await fs.deleteDoc(fs.doc(db, 'rooms', id, 'players', this.me.uid)); } catch { /* ignore */ }
@@ -91,7 +108,7 @@ export const rooms = {
     if (!this.room || !this.ready()) return;
     const now = Date.now();
     const moved = !this.lastPos || Math.abs(me.x - this.lastPos.x) + Math.abs(me.z - this.lastPos.z) + Math.abs(me.yaw - this.lastPos.yaw) > 0.05;
-    if (now - this.lastSent < (moved ? 350 : 5000)) return;
+    if (now - this.lastSent < (moved ? 500 : 10000)) return;
     this.lastSent = now;
     this.lastPos = { ...me };
     const { fs, db } = this;
@@ -104,3 +121,14 @@ export const rooms = {
 };
 
 window.addEventListener('beforeunload', () => { if (rooms.room && rooms.ready()) { const { fs, db } = rooms; fs.deleteDoc(fs.doc(db, 'rooms', rooms.room.id, 'players', rooms.me.uid)).catch(() => {}); } });
+
+// Go online automatically when signed in; drop off when signed out.
+bus.on('account', () => {
+  if (account.user && !rooms.room && !rooms.joining) {
+    rooms.joining = true;
+    rooms.joinPublic().catch((e) => console.warn('Could not join the public server', e)).finally(() => { rooms.joining = false; });
+  } else if (!account.user && rooms.room) {
+    rooms.unsub.forEach((u) => u()); rooms.unsub = []; rooms.room = null; rooms.players.clear(); rooms.chat = [];
+    bus.emit('rooms:players'); bus.emit('rooms:changed');
+  }
+});

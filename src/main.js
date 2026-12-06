@@ -53,7 +53,7 @@ const STATION_INFO = {
   gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', rooms: 'Online Rooms', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gamble: 'Gamble Machine', rooms: 'Servers', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
