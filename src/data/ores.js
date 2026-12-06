@@ -192,7 +192,8 @@ export const ORES = RAW.map(([id, name, tier, r, sell]) => ({
   id,
   name,
   tier,
-  rarity: parseBig(r),
+  // Harder: each tier above Rare is 3x rarer again than the old rarity, stacking.
+  rarity: parseBig(r) * Math.pow(3, Math.max(0, TIERS.findIndex((t) => t.name === tier) - 2)),
   sell: parseBig(sell),
 }));
 
