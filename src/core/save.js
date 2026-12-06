@@ -60,7 +60,7 @@ export function markDirty() { dirty = true; }
 
 export function saveGame(quiet = false) {
   try {
-    if (!quiet) state.savedAt = Date.now();
+    if (!quiet) state.savedAt = Math.max(Date.now(), (state.savedAt || 0) + 1); // never go backwards (a restored save can be stamped in the future)
     localStorage.setItem(KEY, JSON.stringify(state));
     dirty = false;
     if (!quiet) bus.emit('saved');
