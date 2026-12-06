@@ -52,7 +52,14 @@ export const account = {
   async pull() {
     const snap = await this.fb.fs.getDoc(this.ref());
     const cloud = snap.exists() ? snap.data() : null;
-    if (cloud && cloud.save && (cloud.savedAt || 0) > (state.savedAt || 0)) {
+    // Take the cloud save if it is newer, or if it has more progress than this
+    // browser (a fresh browser must never overwrite a real account).
+    const cloudAhead = cloud && cloud.save && ((cloud.lifetimeCoins || 0) > (state.lifetimeCoins || 0) || (cloud.savedAt || 0) > (state.savedAt || 0));
+    if (cloud && cloud.save && !cloudAhead) {
+      // About to replace the cloud save: keep the old one as a backup first.
+      try { await this.fb.fs.setDoc(this.ref(), { backupSave: cloud.save, backupAt: cloud.savedAt || 0 }, { merge: true }); } catch (e) { console.warn(e); }
+    }
+    if (cloudAhead) {
       const data = JSON.parse(cloud.save);
       Object.assign(state, data, { settings: state.settings });
       saveGame(true);

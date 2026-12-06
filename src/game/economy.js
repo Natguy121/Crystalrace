@@ -99,7 +99,7 @@ let fmt = (n) => String(n);
 export function setQuestFormatter(f) { fmt = f; }
 
 export function quests() {
-  if (!state.quests || state.quests.day !== today()) { state.quests = makeQuests(); markDirty(); }
+  if (!state.quests || state.quests.day !== today()) state.quests = makeQuests();
   const q = state.quests;
   for (const it of q.list) if (it.type === 'earn') it.progress = Math.min(it.target, Math.max(0, state.lifetimeCoins - q.startLifetime));
   return q;
