@@ -17,8 +17,8 @@ export const SURFACES = [
   { ice: 0.8, iceCol: [0.95, 0.92, 0.84], cover: 0.5, coverCol: [1.0, 0.98, 0.92], vein: 0.5, veinCol: [2.6, 1.9, 0.5] },
 ];
 
-export function applySurface(rockMat, i) {
-  const s = SURFACES[i] || SURFACES[0];
+export function applySurface(rockMat, i, override = null) {
+  const s = override || SURFACES[i] || SURFACES[0];
   const u = rockMat.userData.uniforms;
   u.uIce.value = s.ice; u.uIceCol.value.setRGB(...s.iceCol);
   u.uCover.value = s.cover; u.uCoverCol.value.setRGB(...s.coverCol);
@@ -300,11 +300,11 @@ function skySanctum(g, S, n, animated) {
 const BUILDERS = [ember, frost, verdant, voidRift, crystalAbyss, skySanctum];
 
 /** Build the scenery for world `i`. Returns { group, update(t), dispose() }. */
-export function buildWorldDecor(scene, i, { avoid = [], density = 1 } = {}) {
+export function buildWorldDecor(scene, i, { avoid = [], density = 1, seed = i } = {}) {
   const g = new THREE.Group();
   g.name = `world-decor-${i}`;
   const animated = [];
-  const S = makeSampler(1000 + i * 77, avoid);
+  const S = makeSampler(1000 + seed * 77, avoid);
   (BUILDERS[i] || BUILDERS[0])(g, S, density, animated);
   scene.add(g);
   return {

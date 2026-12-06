@@ -123,9 +123,9 @@ async function boot() {
     if (i === worldNow) return;
     const w = worldOf(i);
     rockMat.color.setHex(w.rock);
-    applySurface(rockMat, Math.min(i, 5));
+    applySurface(rockMat, w.style ?? Math.min(i, 5), w.surface);
     worldDecor?.dispose();
-    worldDecor = buildWorldDecor(scene, Math.min(i, 5), { avoid: Object.values(STATIONS).map((st) => ({ x: st.x, z: st.z, r: 4 })).concat([{ x: 0, z: -3, r: 3 }]), density: q.particles >= 0.7 ? 1 : 0.7 });
+    worldDecor = buildWorldDecor(scene, w.style ?? Math.min(i, 5), { seed: i, avoid: Object.values(STATIONS).map((st) => ({ x: st.x, z: st.z, r: 4 })).concat([{ x: 0, z: -3, r: 3 }]), density: q.particles >= 0.7 ? 1 : 0.7 });
     worldDecor.group.visible = worldVisible;
     scene.fog.color.setHex(w.fog);
     scene.background.setHex(w.fog);
