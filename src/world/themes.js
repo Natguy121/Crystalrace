@@ -4,7 +4,7 @@
 // giant glowing mushrooms and grass, and Void Rift has floating rocks,
 // obsidian spikes and rune rings. Built when you enter a world, freed when you leave.
 import * as THREE from 'three';
-import { caveField, traceRay, groundBelow, BOUNDS, SPAWN } from './cave.js';
+import { caveField, traceRay, groundBelow, findFloor, BOUNDS, SPAWN } from './cave.js';
 import { seeded } from '../core/rng.js';
 
 /** Rock-surface settings per world (see the theme uniforms in makeRockMaterial). */
@@ -34,7 +34,7 @@ function makeSampler(seed, avoid) {
   const floorSpot = () => {
     for (let t = 0; t < 40; t++) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
-      const gy = groundBelow(x, 6, z, 14);
+      const gy = findFloor(x, z);
       if (!Number.isFinite(gy) || caveField(x, gy + 1.2, z) < 0.6 || !ok(x, z)) continue;
       return new THREE.Vector3(x, gy, z);
     }
@@ -305,7 +305,7 @@ export function buildWorldDecor(scene, i, { avoid = [], density = 1, seed = i } 
   g.name = `world-decor-${i}`;
   const animated = [];
   const S = makeSampler(1000 + seed * 77, avoid);
-  (BUILDERS[i] || BUILDERS[0])(g, S, density, animated);
+  (BUILDERS[i] || BUILDERS[0])(g, S, density * 1.8, animated); // the cave doubled in size
   scene.add(g);
   return {
     group: g,

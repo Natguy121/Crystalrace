@@ -18,6 +18,7 @@ import { setupTouch, isTouchDevice } from './ui/touch.js';
 import { account } from './net/account.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js';
 import { buildWorldDecor, applySurface } from './world/themes.js';
+import { buildSpectacle } from './world/spectacle.js';
 import { buildLandmarks, CHEST_REFILL_MS, RELIC_COUNT } from './world/landmarks.js';
 import { BOUNDS, caveField as caveFieldAt, findFloor, LAKE, GREAT, SPIRE } from './world/cave.js';
 import { rooms } from './net/rooms.js';
@@ -106,6 +107,7 @@ async function boot() {
   // Each world has its own rock, fog, light, lantern and dust colours.
   let worldNow = -1;
   let worldDecor = null;
+  let spectacle = null;
   let lastChestSync = -1;
   let lastBangCheck = -1;
   let worldVisible = true;
@@ -132,6 +134,9 @@ async function boot() {
     worldDecor?.dispose();
     worldDecor = buildWorldDecor(scene, w.style ?? Math.min(i, 5), { seed: i, avoid: Object.values(STATIONS).map((st) => ({ x: st.x, z: st.z, r: 4 })).concat([{ x: 0, z: -3, r: 3 }]), density: q.particles >= 0.7 ? 1 : 0.7 });
     worldDecor.group.visible = worldVisible;
+    spectacle?.dispose();
+    spectacle = buildSpectacle(scene, w.style ?? Math.min(i, 5), w, { seed: i, quality: q.particles });
+    spectacle.group.visible = worldVisible;
     scene.fog.color.setHex(w.fog);
     scene.background.setHex(w.fog);
     worldFog = w.fogDensity;
@@ -227,6 +232,7 @@ async function boot() {
     worldVisible = v;
     for (const o of worldObjects) o.visible = v;
     if (worldDecor) worldDecor.group.visible = v;
+    if (spectacle) spectacle.group.visible = v;
 
     crystals.crystals.forEach((c) => { c.group.visible = v; });
     dust.points.visible = v;
@@ -809,6 +815,7 @@ async function boot() {
     // World.
     for (const l of props.lanterns) l.update(time);
     worldDecor?.update(time);
+    spectacle?.update(time);
     landmarks.update(time, dt);
     if (Math.floor(time / 10) !== lastChestSync) { lastChestSync = Math.floor(time / 10); landmarks.sync(state); }
     if (hub.anchors.questBang && Math.floor(time) !== lastBangCheck) { lastBangCheck = Math.floor(time); hub.anchors.questBang.visible = questsReady() > 0; }
