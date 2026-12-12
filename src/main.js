@@ -18,8 +18,10 @@ import { setupTouch, isTouchDevice } from './ui/touch.js';
 import { account } from './net/account.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js';
 import { buildWorldDecor, applySurface } from './world/themes.js';
+import { buildLandmarks, CHEST_REFILL_MS, RELIC_COUNT } from './world/landmarks.js';
+import { BOUNDS, caveField as caveFieldAt, findFloor, LAKE, GREAT, SPIRE } from './world/cave.js';
 import { rooms } from './net/rooms.js';
-import { addGems, spendGems, gemsForTier, boostMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
+import { addGems, spendGems, gemsForTier, boostMult, relicMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
 import { TRAITS, NO_TRAIT, rollTrait } from './data/traits.js';
 import { Avatars } from './world/avatars.js';
 import { QUALITY } from './gfx/quality.js';
@@ -56,7 +58,7 @@ const STATION_INFO = {
   gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gemshop: 'Gem Shop', quests: 'Daily Quests', gamble: 'Gamble Machine', rooms: 'Servers', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { map: 'Map', inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gemshop: 'Gem Shop', quests: 'Daily Quests', gamble: 'Gamble Machine', rooms: 'Servers', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
@@ -96,12 +98,15 @@ async function boot() {
   await nextFrame();
   const props = buildProps(scene, q);
   const hub = buildHub(scene, props);
+  const landmarks = buildLandmarks(scene, { quality: q.particles });
+  landmarks.sync(state);
   const hemi = new THREE.HemisphereLight(0x8090b0, 0x3a2c20, 1.6);
   scene.add(hemi);
 
   // Each world has its own rock, fog, light, lantern and dust colours.
   let worldNow = -1;
   let worldDecor = null;
+  let lastChestSync = -1;
   let lastBangCheck = -1;
   let worldVisible = true;
   let worldExposure = 1.7;
@@ -151,7 +156,7 @@ async function boot() {
   progress(0.75, 'Growing crystals');
   await nextFrame();
   const avoid = Object.values(STATIONS).map((s) => ({ x: s.x, z: s.z, r: 5 }));
-  const crystals = new CrystalField(scene, { avoid });
+  const crystals = new CrystalField(scene, { avoid, min: 38, max: 52 });
   crystals.initLights(q.crystalLights);
   crystals.populate();
 
@@ -284,7 +289,7 @@ async function boot() {
     ui.setPrompt(null);
     const pick = pickaxeById(state.pickaxe);
     const petData = state.pet ? petById(state.pet) : null;
-    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck');
+    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck') * relicMult();
     const outcome = forced || forcedNext || rollOutcome({ diceCount: pick.dice, power: pick.power, petMult });
     forcedNext = null;
     // Throw the dice onto the floor just ahead.
@@ -523,9 +528,11 @@ async function boot() {
     else if (code === 'KeyJ') toggle('quests');
     else if (code === 'KeyR') toggle('rooms');
     else if ((code === 'KeyT' || code === 'Enter') && rooms.room && !ui.isOpen) { input.unlock?.(); ui.focusChat(); }
+    else if (code === 'KeyM') toggle('map');
     else if (code === 'KeyE' && !ui.isOpen) {
       const s = nearStation();
       if (s) openPanel(STATION_INFO[s].panel);
+      else { const c = landmarks.nearChest(player.pos); if (c) openChest(c); }
     }
   });
 
@@ -619,6 +626,68 @@ async function boot() {
       setPlayable(true);
     }
   }
+
+  // ------------------------------------------------ chests, relics, map
+  function chestCoins() {
+    let best = 0;
+    for (const id of state.ownedPickaxes) { const p = pickaxeById(id); if (p) best = Math.max(best, p.index); }
+    const next = PICKAXES[Math.min(PICKAXES.length - 1, best + 1)];
+    return Math.max(2000, next.price * (0.03 + Math.random() * 0.05));
+  }
+  function openChest(c) {
+    state.chests = state.chests || {};
+    state.chests[c.i] = Date.now();
+    landmarks.sync(state);
+    const coins = chestCoins();
+    const gems = 5 + Math.floor(Math.random() * 16);
+    addCoins(coins);
+    addGems(gems);
+    markDirty();
+    audio.coins(10); audio.chime(7, 0.3); audio.sparkle(14, 0.3);
+    sparks.burst(c.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 70, { speed: 2.6, up: 2, size: 0.07, life: 1.3, gravity: 3, drag: 1.2, color: () => [3, 2.2, 0.6] });
+    ui.toast(`<b>Treasure!</b> +${formatBig(coins)} coins, +${gems} 💎 <small>(refills in 15 min)</small>`);
+  }
+  function collectRelic(r) {
+    state.relics = state.relics || {};
+    state.relics[r.i] = true;
+    landmarks.sync(state);
+    const n = Object.keys(state.relics).length;
+    addGems(50);
+    if (n >= RELIC_COUNT) addGems(1000);
+    markDirty();
+    audio.chime(12, 0.35); audio.sparkle(20, 0.35);
+    sparks.burst(r.pos, 120, { speed: 3, size: 0.07, life: 1.4, drag: 1.4, color: () => [r.color.r * 3, r.color.g * 3, r.color.b * 3] });
+    ui.toast(n >= RELIC_COUNT ? `<b>All ${RELIC_COUNT} relics found!</b> +1000 💎 and ×${relicMult().toFixed(1)} luck forever` : `<b>Relic ${n} / ${RELIC_COUNT} found!</b> +50 💎, +10% luck forever`);
+    ui.updateHUD?.();
+  }
+  let mapImage = null;
+  ui.mapProvider = () => {
+    if (!mapImage) {
+      // Top-down sketch of the cave, sampled once.
+      const [x0, , z0] = BOUNDS.min, [x1, , z1] = BOUNDS.max, step = 1.5;
+      const w = Math.ceil((x1 - x0) / step), hgt = Math.ceil((z1 - z0) / step);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = hgt;
+      const cx = cv.getContext('2d'); const img = cx.createImageData(w, hgt);
+      for (let j = 0; j < hgt; j++) for (let i = 0; i < w; i++) {
+        const x = x0 + i * step, z = z0 + j * step;
+        const gy = findFloor(x, z);
+        const open = Number.isFinite(gy) && caveFieldAt(x, gy + 1.2, z) > 0.3;
+        const k = (j * w + i) * 4;
+        const lake = Math.hypot(x - LAKE.x, (z - LAKE.z) * 1.15) < LAKE.r;
+        img.data[k] = open ? (lake ? 40 : 120) : 18; img.data[k + 1] = open ? (lake ? 170 : 100) : 16; img.data[k + 2] = open ? (lake ? 220 : 80) : 22; img.data[k + 3] = 255;
+      }
+      cx.putImageData(img, 0, 0);
+      mapImage = { canvas: cv, x0, z0, step };
+    }
+    return {
+      image: mapImage, player: player.pos, yaw: player.yaw,
+      stations: Object.entries(STATIONS).map(([k, st]) => ({ x: st.x, z: st.z, label: STATION_INFO[k]?.label || k })),
+      chests: landmarks.chests.map((c) => ({ x: c.pos.x, z: c.pos.z, open: c.target > 0 })),
+      relics: landmarks.relics.map((r) => ({ x: r.pos.x, z: r.pos.z, taken: r.taken })),
+      areas: [{ x: GREAT.x, z: GREAT.z, name: 'Great Cavern' }, { x: LAKE.x, z: LAKE.z, name: 'Crystal Lake' }, { x: SPIRE.x, z: SPIRE.z, name: 'Spire Hall' }, { x: 0, z: -3, name: 'Hub' }],
+      relicCount: Object.keys(state.relics || {}).length,
+    };
+  };
 
   function nearStation() {
     let best = null, bd = 3.4;
@@ -731,12 +800,17 @@ async function boot() {
     // Interaction prompt.
     if (mode === 'play' && !ui.isOpen) {
       const s = nearStation();
-      ui.setPrompt(s ? `<kbd>E</kbd> ${STATION_INFO[s].label}` : null);
+      const ch = s ? null : landmarks.nearChest(player.pos);
+      ui.setPrompt(s ? `<kbd>E</kbd> ${STATION_INFO[s].label}` : ch ? '<kbd>E</kbd> Open treasure chest' : null);
+      const rel = landmarks.touchedRelic(player.pos);
+      if (rel) collectRelic(rel);
     }
 
     // World.
     for (const l of props.lanterns) l.update(time);
     worldDecor?.update(time);
+    landmarks.update(time, dt);
+    if (Math.floor(time / 10) !== lastChestSync) { lastChestSync = Math.floor(time / 10); landmarks.sync(state); }
     if (hub.anchors.questBang && Math.floor(time) !== lastBangCheck) { lastBangCheck = Math.floor(time); hub.anchors.questBang.visible = questsReady() > 0; }
     if (rooms.room) {
       if (mode === 'play' || mode === 'roll' || mode === 'reveal') rooms.tick({ x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(2), world: worldIndex(state), mining: !!input.mouseDown && mode === 'play' });

@@ -23,6 +23,9 @@ export function gemsForTier(i) {
   return Math.round(Math.pow(1.7, Math.min(i, 20) - TIER_INDEX.Epic) * (1 + Math.max(0, i - 20) * 0.5)) * boostMult('gems');
 }
 
+/** Each relic found in the cave adds +10% luck for good. */
+export const relicMult = () => 1 + 0.1 * Object.keys(state.relics || {}).length;
+
 // ---------------------------------------------------------------- boosts
 export const BOOSTS = [
   { id: 'luck2', name: 'Luck Potion', icon: '🍀', kind: 'luck', mult: 2, mins: 10, gems: 15, text: '×2 luck for 10 minutes' },

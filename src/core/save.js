@@ -37,6 +37,8 @@ function freshState() {
     gems: 0,
     boosts: {},
     quests: null,
+    chests: {}, // chest index -> time opened
+    relics: {}, // relic index -> true
     purgedNewOres: true,
     purged50: true,
     purgedGear: true,

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { state, resetGame, markDirty, saveGame, addCoins, spendCoins } from '../core/save.js';
 import { account, authMessage } from '../net/account.js';
 import { rooms } from '../net/rooms.js';
-import { BOOSTS, buyBoost, boostMult, activeBoosts, quests, claimQuest, questsReady, questProgress, spendGems } from '../game/economy.js';
+import { BOOSTS, buyBoost, boostMult, activeBoosts, quests, claimQuest, questsReady, questProgress, spendGems, relicMult } from '../game/economy.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld, WORLDS } from '../data/worlds.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
@@ -43,7 +43,7 @@ function countUp(el, target, dur = 1) {
   requestAnimationFrame(step);
 }
 
-export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state)) * boostMult('luck');
+export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state)) * boostMult('luck') * relicMult();
 
 export class UI {
   constructor(root) {
@@ -68,7 +68,7 @@ export class UI {
       <div class="crosshair" id="cross"><div class="ring"></div></div>
       <div class="hit-pips" id="pips"></div>
       <div class="prompt" id="prompt"></div>
-      <div class="hint" id="hint">Hold <kbd>LMB</kbd> mine · <kbd>E</kbd> interact · <kbd>I</kbd> inventory · <kbd>B</kbd> book · <kbd>J</kbd> quests · <kbd>G</kbd> gems · <kbd>Esc</kbd> menu</div>
+      <div class="hint" id="hint">Hold <kbd>LMB</kbd> mine · <kbd>E</kbd> interact · <kbd>I</kbd> inventory · <kbd>B</kbd> book · <kbd>J</kbd> quests · <kbd>G</kbd> gems · <kbd>M</kbd> map · <kbd>Esc</kbd> menu</div>
       <div class="finds" id="finds"></div>
       <div class="toast-wrap" id="toasts"></div>
       <div id="banner-slot"></div>
@@ -266,6 +266,7 @@ export class UI {
       gemshop: () => this.renderGemShop(),
       quests: () => this.renderQuests(),
       worlds: () => this.renderWorlds(),
+      map: () => this.renderMap(),
       rooms: () => this.renderRooms(),
       settings: () => this.renderSettings(),
       dev: () => this.renderDev(),
@@ -336,6 +337,33 @@ export class UI {
       <button class="btn-ghost" id="r-copy">Copy code</button> <button class="btn" id="r-public">Back to Public server</button>${msg}</div>`;
     b.querySelector('#r-copy').addEventListener('click', () => { navigator.clipboard?.writeText(r.id); this.toast('Code copied'); });
     b.querySelector('#r-public').addEventListener('click', () => go(() => rooms.backToPublic()));
+  }
+
+  renderMap() {
+    const d = this.mapProvider?.();
+    if (!d) return;
+    const { image, player } = d;
+    const W = image.canvas.width, H = image.canvas.height;
+    this.body.innerHTML = `<p style="margin:0 0 8px;color:var(--muted)">Treasure chests 🎁 refill every 15 minutes. Relics ✦ give +10% luck each, forever (${d.relicCount} / ${d.relics.length} found).</p>
+      <div style="position:relative;width:100%;max-width:${W * 3}px;margin:auto"><canvas id="map-cv" width="${W * 3}" height="${H * 3}" style="display:block;margin:auto;max-width:100%;max-height:58vh;border-radius:10px;image-rendering:pixelated"></canvas></div>`;
+    const cv = this.body.querySelector('#map-cv');
+    const draw = () => {
+      if (!cv.isConnected) return;
+      const c = cv.getContext('2d');
+      c.imageSmoothingEnabled = false;
+      c.drawImage(image.canvas, 0, 0, W * 3, H * 3);
+      const P = (x, z) => [((x - image.x0) / image.step) * 3, ((z - image.z0) / image.step) * 3];
+      c.font = 'bold 15px sans-serif'; c.textAlign = 'center';
+      for (const a of d.areas) { const [x, y] = P(a.x, a.z); c.fillStyle = 'rgba(255,240,200,0.9)'; c.fillText(a.name, x, y); }
+      for (const s of d.stations) { const [x, y] = P(s.x, s.z); c.fillStyle = '#ffc860'; c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); }
+      c.font = '18px sans-serif';
+      for (const ch of d.chests) { const [x, y] = P(ch.x, ch.z); c.globalAlpha = ch.open ? 0.35 : 1; c.fillText('🎁', x, y + 6); }
+      c.globalAlpha = 1;
+      for (const r of d.relics) { if (r.taken) continue; const [x, y] = P(r.x, r.z); c.fillStyle = '#d0a0ff'; c.fillText('✦', x, y + 6); }
+      const [px, py] = P(player.x, player.z);
+      c.save(); c.translate(px, py); c.rotate(-d.yaw); c.fillStyle = '#40ff90'; c.beginPath(); c.moveTo(0, -10); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill(); c.restore();
+    };
+    draw();
   }
 
   renderWorlds() {
@@ -713,6 +741,7 @@ export class UI {
         <button class="btn-ghost" id="open-gems">💎 Gem Shop</button>
         <button class="btn-ghost" id="open-rooms">🌐 Servers</button>
         <button class="btn-ghost" id="open-worlds">🌍 Worlds</button>
+        <button class="btn-ghost" id="open-map">🗺️ Map</button>
         <button class="btn-ghost" id="open-lb">🏆 Leaderboard</button>
         <button class="btn" id="resume">Resume</button>
       </div>
@@ -724,6 +753,7 @@ export class UI {
     b.querySelector('#open-gems')?.addEventListener('click', () => this.openPanel('gemshop', { title: 'Gem Shop' }));
     b.querySelector('#open-rooms')?.addEventListener('click', () => this.openPanel('rooms', { title: 'Servers' }));
     b.querySelector('#open-worlds')?.addEventListener('click', () => this.openPanel('worlds', { title: 'Worlds' }));
+    b.querySelector('#open-map')?.addEventListener('click', () => this.openPanel('map', { title: 'Map' }));
     b.querySelector('#open-lb')?.addEventListener('click', () => this.openPanel('leaderboard', { title: 'Leaderboard' }));
     if (!this.acctHook) this.acctHook = bus.on('account', () => { const a = this.panel && this.body.querySelector('#acct-set'); if (a) this.renderAccount(a); });
     const set = (k, v) => { s[k] = v; markDirty(); bus.emit('settings', k); };

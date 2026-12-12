@@ -301,7 +301,7 @@ export function buildProps(scene, quality) {
   scene.add(rubble);
 
   // Lanterns in the chambers.
-  for (const p of [[-4, -72], [70, -22], [-49, 30], [30, 32]]) {
+  for (const p of [[-4, -72], [70, -22], [-49, 30], [30, 32], [-12, 92], [14, 100], [0, 110], [-80, -6], [-100, -26], [48, -70], [58, -84]]) {
     const top = traceRay(new THREE.Vector3(p[0], floorY(p[0], p[1]) + 1.5, p[1]), UP, 10);
     addLantern(new THREE.Vector3(p[0], floorY(p[0], p[1]) + 1.5 + Math.min(top - 0.6, 3.2), p[1]), true);
   }

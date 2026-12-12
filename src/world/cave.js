@@ -14,6 +14,9 @@ const ELLIPSOIDS = [
   { c: [74, 2.2, -22], r: [9, 5.8, 9], k: 3 }, // east chamber, end of the rails
   { c: [-49, 2, 30], r: [7.5, 5.5, 7.5], k: 3 }, // west pocket on the loop
   { c: [30, 2.5, 32], r: [8, 6, 7], k: 3 }, // south-east hollow
+  { c: [0, 5, 96], r: [30, 15, 22], k: 5 }, // the Great Cavern (south)
+  { c: [-94, 2.5, -14], r: [20, 9, 17], k: 4 }, // Crystal Lake (west)
+  { c: [52, 7, -76], r: [14, 17, 13], k: 4 }, // Spire Hall (north-east), very tall
 ];
 
 const TUNNELS = [
@@ -21,9 +24,16 @@ const TUNNELS = [
   { name: 'east', r: 3.2, pts: [[21, 2], [33, 7], [46, 4], [57, -4], [66, -14], [72, -20]], rails: true },
   { name: 'west', r: 3.0, pts: [[-23, 3], [-34, 9], [-44, 18], [-49, 30], [-41, 42], [-27, 45], [-15, 31], [-9, 19]] },
   { name: 'southeast', r: 2.9, pts: [[14, 15], [22, 24], [28, 31]] },
+  { name: 'south', r: 3.4, pts: [[0, 19], [3, 33], [-4, 47], [2, 61], [0, 76]] },
+  { name: 'lake', r: 3.2, pts: [[-23, -7], [-38, -12], [-54, -9], [-66, -16], [-76, -14]] },
+  { name: 'spire', r: 3.0, pts: [[6, -75], [20, -80], [32, -76], [42, -76]] },
 ];
 
-export const BOUNDS = { min: [-64, -7, -90], max: [88, 19, 56] };
+export const BOUNDS = { min: [-118, -9, -94], max: [90, 26, 122] };
+/** Points of interest in the new areas. */
+export const LAKE = { x: -94, z: -14, r: 13, y: -1.1 };
+export const GREAT = { x: 0, z: 96 };
+export const SPIRE = { x: 52, z: -76 };
 export const SPAWN = new THREE.Vector3(0, 0, 9);
 export const HUB_CENTER = new THREE.Vector3(0, 0, -3);
 
@@ -32,6 +42,12 @@ export function floorY(x, z) {
   // The north tunnel slopes down into the grotto.
   const t = Math.min(1, Math.max(0, (-z - 40) / 26));
   y -= 3.2 * t * t * (3 - 2 * t);
+  // A basin in Crystal Lake for the water.
+  const ld = Math.hypot(x + 94, (z + 14) * 1.15);
+  if (ld < 17) { const k = 1 - ld / 17; y -= 2.6 * k * k * (3 - 2 * k); }
+  // The south tunnel climbs a little into the Great Cavern.
+  const sz = Math.min(1, Math.max(0, (z - 55) / 30));
+  y += 1.4 * sz * sz * (3 - 2 * sz);
   // The hub floor is kept nearly flat.
   const hub = Math.max(0, 1 - Math.sqrt(x * x + (z + 3) * (z + 3)) / 16);
   return y * (1 - hub * 0.85);
@@ -142,6 +158,14 @@ export function traceRay(origin, dir, maxDist = 40) {
 }
 
 /** Height of the walkable surface below a point (searching downward). */
+/** Floor height at (x, z): the first open air found scanning down from the top. */
+export function findFloor(x, z, top = BOUNDS.max[1] - 1) {
+  for (let y = top; y > BOUNDS.min[1]; y -= 0.6) {
+    if (caveField(x, y, z) > 0.6) { const g = groundBelow(x, y, z, 30); if (Number.isFinite(g)) return g; }
+  }
+  return NaN;
+}
+
 export function groundBelow(x, y, z, maxDown = 30) {
   let t = 0;
   for (let i = 0; i < 80; i++) {
