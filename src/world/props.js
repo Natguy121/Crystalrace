@@ -140,6 +140,7 @@ export function buildProps(scene, quality) {
   const beamGeo = new THREE.BoxGeometry(1, 0.26, 0.26);
   const frames = [];
   for (const tc of TUNNEL_CURVES) {
+    if (tc.secret) continue;
     const len = tc.curve.getLength();
     for (let s = 5; s < len - 4; s += 7.5) {
       const u = s / len;
@@ -245,6 +246,7 @@ export function buildProps(scene, quality) {
   const pudMat = new THREE.MeshPhysicalMaterial({ color: 0x07090b, roughness: 0.03, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.88, envMapIntensity: 1.6 });
   const pudSpots = [];
   for (const tc of TUNNEL_CURVES) {
+    if (tc.secret) continue;
     for (let u = 0.15; u < 0.95; u += 0.22 + rnd() * 0.1) {
       const p = tc.curve.getPointAt(u);
       p.x += (rnd() - 0.5) * 1.6; p.z += (rnd() - 0.5) * 1.6;
@@ -279,6 +281,7 @@ export function buildProps(scene, quality) {
   const rubble = new THREE.InstancedMesh(rubbleGeo, rubbleMat, 260);
   let ri = 0;
   for (const tc of TUNNEL_CURVES) {
+    if (tc.secret) continue;
     for (let u = 0; u < 1 && ri < 260; u += 0.012) {
       const p = tc.curve.getPointAt(u);
       const t = tc.curve.getTangentAt(u);

@@ -68,6 +68,7 @@ export class Mining {
     // Rock wall close by: sparks and a dull clink.
     const eye = ctx.camera.position;
     const dir = V().set(0, 0, -1).applyQuaternion(ctx.camera.quaternion);
+    if (ctx.onSwing && ctx.onSwing(eye, dir)) return;
     const d = traceRay(eye, dir, 2.4);
     if (d > 0) {
       const p = eye.clone().addScaledVector(dir, d);

@@ -15,7 +15,14 @@ const ELLIPSOIDS = [
   { c: [-49, 2, 30], r: [7.5, 5.5, 7.5], k: 3 }, // west pocket on the loop
   { c: [30, 2.5, 32], r: [8, 6, 7], k: 3 }, // south-east hollow
   { c: [0, 5, 96], r: [30, 15, 22], k: 5 }, // the Great Cavern (south)
-  { c: [-94, 2.5, -14], r: [20, 9, 17], k: 4 }, // Crystal Lake (west)
+  { c: [-94, 0, -14], r: [20, 11, 17], k: 4 }, // Crystal Lake (west), deep enough to dive
+  { c: [-66, 15, -64], r: [22, 24, 20], k: 5 }, // Sky Rift: open to the sky at the top
+  { c: [62, -8, 52], r: [9, 6, 9], k: 3 }, // The Deep, level 1
+  { c: [78, -18, 76], r: [9, 6, 9], k: 3 }, // The Deep, level 2
+  { c: [64, -28, 100], r: [13, 8, 12], k: 4 }, // The Deep, level 3 (the bottom)
+  { c: [45, 3, 104], r: [5.5, 4, 5.5], k: 2 }, // secret room 1 (Great Cavern)
+  { c: [71, 4, -95], r: [5.5, 4, 5.5], k: 2 }, // secret room 2 (Spire Hall)
+  { c: [-63, 2.5, 45], r: [5, 4, 5], k: 2 }, // secret room 3 (west loop)
   { c: [52, 7, -76], r: [14, 17, 13], k: 4 }, // Spire Hall (north-east), very tall
 ];
 
@@ -27,11 +34,43 @@ const TUNNELS = [
   { name: 'south', r: 3.4, pts: [[0, 19], [3, 33], [-4, 47], [2, 61], [0, 76]] },
   { name: 'lake', r: 3.2, pts: [[-23, -7], [-38, -12], [-54, -9], [-66, -16], [-76, -14]] },
   { name: 'spire', r: 3.0, pts: [[6, -75], [20, -80], [32, -76], [42, -76]] },
+  { name: 'rift', r: 3.2, pts: [[-92, -30], [-86, -42], [-78, -50]] },
+  { name: 'deep', r: 3.1, pts: [[33, 36], [42, 42], [54, 48], [62, 52], [70, 60], [77, 70], [78, 76], [76, 88], [70, 96], [64, 100]] },
+  { name: 'secret1', r: 2.0, secret: true, pts: [[27, 101], [34, 102], [41, 103.5]] },
+  { name: 'secret2', r: 2.0, secret: true, pts: [[60, -83], [65, -88], [69, -92]] },
+  { name: 'secret3', r: 2.0, secret: true, pts: [[-53, 34], [-57, 38.5], [-60, 42]] },
 ];
+/** Where each secret room's sealed wall sits (the middle of its tunnel). */
+export const SECRET_WALLS = [{ x: 34, z: 102, room: [45, 104] }, { x: 65, z: -88, room: [71, -95] }, { x: -57, z: 38.5, room: [-63, 45] }];
+const DEEP_PATH = [[33, 36], [42, 42], [54, 48], [62, 52], [70, 60], [77, 70], [78, 76], [76, 88], [70, 96], [64, 100]];
+function deepDrop(x, z) {
+  if (x < 12 || z < 15) return 0; // far from the shaft
+  // Distance to the path and how far along it we are.
+  let best = 1e9, bs = 0, acc = 0;
+  const lens = [];
+  for (let i = 0; i < DEEP_PATH.length - 1; i++) lens.push(Math.hypot(DEEP_PATH[i + 1][0] - DEEP_PATH[i][0], DEEP_PATH[i + 1][1] - DEEP_PATH[i][1]));
+  const total = lens.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < DEEP_PATH.length - 1; i++) {
+    const [ax, az] = DEEP_PATH[i], [bx, bz] = DEEP_PATH[i + 1];
+    const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz;
+    let h = ((x - ax) * vx + (z - az) * vz) / l2; h = h < 0 ? 0 : h > 1 ? 1 : h;
+    const d = Math.hypot(x - ax - vx * h, z - az - vz * h);
+    if (d < best) { best = d; bs = (acc + h * lens[i]) / total; }
+    acc += lens[i];
+  }
+  if (best > 22) return 0;
+  // Three floors joined by ramps.
+  const f = bs * 3, k = Math.min(1, Math.max(0, (f - Math.floor(f) - 0.55) / 0.45));
+  const steps = Math.min(3, Math.floor(f) + k * k * (3 - 2 * k));
+  const mask = Math.min(1, Math.max(0, (22 - best) / 7));
+  return steps * 10.5 * mask;
+}
 
-export const BOUNDS = { min: [-118, -9, -94], max: [90, 26, 122] };
+export const BOUNDS = { min: [-118, -42, -94], max: [92, 26, 122] };
 /** Points of interest in the new areas. */
-export const LAKE = { x: -94, z: -14, r: 13, y: -1.1 };
+export const LAKE = { x: -94, z: -14, r: 15, y: -0.5 };
+export const RIFT = { x: -66, z: -64 };
+export const DEEP = [{ x: 62, z: 52, level: 1 }, { x: 78, z: 76, level: 2 }, { x: 64, z: 100, level: 3 }];
 export const GREAT = { x: 0, z: 96 };
 export const SPIRE = { x: 52, z: -76 };
 export const SPAWN = new THREE.Vector3(0, 0, 9);
@@ -44,7 +83,9 @@ export function floorY(x, z) {
   y -= 3.2 * t * t * (3 - 2 * t);
   // A basin in Crystal Lake for the water.
   const ld = Math.hypot(x + 94, (z + 14) * 1.15);
-  if (ld < 17) { const k = 1 - ld / 17; y -= 2.6 * k * k * (3 - 2 * k); }
+  if (ld < 17) { const k = 1 - ld / 17; y -= 8 * k * k * (3 - 2 * k); }
+  // The mine shaft steps down three floors.
+  y -= deepDrop(x, z);
   // The south tunnel climbs a little into the Great Cavern.
   const sz = Math.min(1, Math.max(0, (z - 55) / 30));
   y += 1.4 * sz * sz * (3 - 2 * sz);
@@ -67,7 +108,7 @@ for (const t of TUNNELS) {
     const wob = 1 + 0.12 * Math.sin(i * 1.7 + t.r * 3);
     SEGMENTS.push({ ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, r: t.r * wob });
   }
-  TUNNEL_CURVES.push({ ...t, curve: new THREE.CatmullRomCurve3(sp), points: sp });
+  TUNNEL_CURVES.push({ ...t, secret: !!t.secret, curve: new THREE.CatmullRomCurve3(sp), points: sp });
 }
 
 // Spatial buckets so each field sample only checks nearby segments.

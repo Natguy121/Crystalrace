@@ -1,6 +1,10 @@
 // Big number helpers. Plain JavaScript doubles hold everything this game needs
-// (the largest value is about 2.3e37), so no BigInt or integer types are used.
-export const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc', 'UDc', 'DDc', 'TDc', 'QaDc', 'QiDc', 'SxDc', 'SpDc'];
+// (values go up to about 1e300), so no BigInt or integer types are used.
+// Short-scale names all the way to a centillion-ish (1e303): K, M, B ... Dc,
+// UDc ... NoDc, Vg (vigintillion), UVg ... Tg, Qag ... Nog, then Ce.
+const UNITS = ['', 'U', 'D', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No'];
+const TENS = ['Dc', 'Vg', 'Tg', 'Qag', 'Qig', 'Sxg', 'Spg', 'Ocg', 'Nog'];
+export const SUFFIXES = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', ...TENS.flatMap((t) => UNITS.map((u) => u + t)), 'Ce'];
 const SUFFIX_POW = Object.fromEntries(SUFFIXES.map((s, i) => [s.toLowerCase(), i * 3]));
 
 /** Parse "4.8K", "1UDc", "12" or a number into a number. */
@@ -27,7 +31,9 @@ export function formatBig(n) {
   // Rounding can push 999.6 up to 1000: move to the next suffix.
   if (Number(scaled.toPrecision(3)) >= 1000) { idx += 1; scaled = n / 10 ** (idx * 3); }
   if (idx >= SUFFIXES.length) {
-    return (neg ? '-' : '') + n.toExponential(2);
+    // Past the last name: keep counting in the last suffix.
+    idx = SUFFIXES.length - 1; scaled = n / 10 ** (idx * 3);
+    return (neg ? '-' : '') + Math.round(scaled).toLocaleString('en-US') + SUFFIXES[idx];
   }
   const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
   return (neg ? '-' : '') + trim(scaled.toFixed(digits)) + SUFFIXES[idx];

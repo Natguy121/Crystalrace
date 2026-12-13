@@ -49,14 +49,17 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
   root.name = 'landmarks';
   scene.add(root);
   const animated = [];
+  const colliders = [];
+  const solid = (x, y, z, r, h) => colliders.push({ x, z, r, y0: y - 0.2, y1: y + h });
   const rnd = seeded(9001);
 
   // ------------------------------------------------------------ Crystal Lake
+  let lakeWater = null;
   {
     const water = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r, 64), new THREE.ShaderMaterial({
-      uniforms: { uT: { value: 0 } },
+      uniforms: { uT: { value: 0 }, uAlpha: { value: 0.82 } },
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform float uT; varying vec2 vP;
+      fragmentShader: `uniform float uT, uAlpha; varying vec2 vP;
         void main(){
           float r = length(vP);
           float w = sin(vP.x*1.3 + uT*0.9 + sin(vP.y*1.1 - uT*0.7)*1.5) * sin(vP.y*1.5 - uT*0.8);
@@ -64,14 +67,15 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
           vec3 deep = vec3(0.02, 0.12, 0.2), glow = vec3(0.2, 0.9, 1.1);
           vec3 col = mix(deep, glow, 0.25 + c * 0.6) * (0.75 + 0.25 * (1.0 - r / ${LAKE.r.toFixed(1)}));
           float edge = smoothstep(${LAKE.r.toFixed(1)}, ${(LAKE.r - 1.5).toFixed(1)}, r);
-          gl_FragColor = vec4(col, 0.82 * edge);
+          gl_FragColor = vec4(col, uAlpha * edge);
         }`,
-      transparent: true, depthWrite: false,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }));
     water.rotation.x = -Math.PI / 2;
     water.scale.y = 1 / 1.15;
     water.position.set(LAKE.x, LAKE.y, LAKE.z);
     root.add(water);
+    lakeWater = water;
     animated.push((t) => { water.material.uniforms.uT.value = t; });
     const lakeLight = new THREE.PointLight(0x40e0ff, 14, 30, 1.4);
     lakeLight.position.set(LAKE.x, LAKE.y + 2, LAKE.z);
@@ -97,6 +101,7 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
       s.position.set(x, gy - 0.1, z);
       s.rotation.set((rnd() - 0.5) * 0.5, rnd() * 3, (rnd() - 0.5) * 0.5);
       root.add(s);
+      solid(x, gy, z, 0.35, h);
     }
   }
 
@@ -125,6 +130,7 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
       l.position.y = h * 0.4;
       g.add(l);
       root.add(g);
+      solid(x, gy, z, 1.3, h);
       spires.push({ main, l, ph: rnd() * 6, base: 0.9 });
     }
     animated.push((t) => { for (const s of spires) { const k = 0.75 + 0.25 * Math.sin(t * 0.8 + s.ph); s.main.material.emissiveIntensity = s.base * k; s.l.intensity = 9 * k; } });
@@ -156,6 +162,7 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
     const col = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, h, 6, 1), crystalMat(0x7fe0ff));
     col.position.set(SPIRE.x, gy + h / 2 - 0.3, SPIRE.z);
     root.add(col);
+    solid(SPIRE.x, gy, SPIRE.z, 1.9, h);
     const core = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, h, 12, 1, true), glowMat(0xbff4ff, 2.2, 0.6));
     core.position.copy(col.position);
     root.add(core);
@@ -187,6 +194,7 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
       s.position.set(x, ground(x, z) - 0.1, z);
       s.rotation.set((rnd() - 0.5) * 0.5, 0, (rnd() - 0.5) * 0.5);
       root.add(s);
+      solid(x, s.position.y, z, 0.4, 3);
     }
   }
 
@@ -218,6 +226,7 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
     g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     root.add(g);
     chests.push({ i, g, lidPivot, glow, pos: p, open: 0, target: 0 });
+    solid(p.x, p.y, p.z, 0.5, 1);
   });
 
   // ------------------------------------------------------------------ Relics
@@ -247,7 +256,7 @@ export function buildLandmarks(scene, { quality = 1 } = {}) {
   });
 
   return {
-    root, chests, relics,
+    root, chests, relics, colliders, lakeWater,
     /** Show what the player has already got. */
     sync(state) {
       const now = Date.now();

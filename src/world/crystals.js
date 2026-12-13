@@ -3,7 +3,7 @@
 // The outside look is random and never hints at the ore inside.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { caveField, caveNormal, traceRay, groundBelow, BOUNDS, HUB_CENTER, SPAWN } from './cave.js';
+import { caveField, caveNormal, traceRay, groundBelow, findFloor, BOUNDS, HUB_CENTER, SPAWN } from './cave.js';
 import { rockMaps } from '../gfx/textures.js';
 import { seeded } from '../core/rng.js';
 
@@ -222,7 +222,7 @@ export class CrystalField {
     const [x0, , z0] = BOUNDS.min, [x1, , z1] = BOUNDS.max;
     for (let tries = 0; tries < 60; tries++) {
       const x = x0 + this.rnd() * (x1 - x0), z = z0 + this.rnd() * (z1 - z0);
-      const gy = groundBelow(x, 6, z, 14);
+      const gy = findFloor(x, z);
       if (!Number.isFinite(gy)) continue;
       const o = new THREE.Vector3(x, gy + 1.3, z);
       if (caveField(o.x, o.y, o.z) < 0.9) continue;

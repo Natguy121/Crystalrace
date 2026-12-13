@@ -359,6 +359,7 @@ export class UI {
       c.font = '18px sans-serif';
       for (const ch of d.chests) { const [x, y] = P(ch.x, ch.z); c.globalAlpha = ch.open ? 0.35 : 1; c.fillText('🎁', x, y + 6); }
       c.globalAlpha = 1;
+      for (const m of d.marks || []) { const [x, y] = P(m.x, m.z); c.fillText(m.icon, x, y + 6); }
       for (const r of d.relics) { if (r.taken) continue; const [x, y] = P(r.x, r.z); c.fillStyle = '#d0a0ff'; c.fillText('✦', x, y + 6); }
       const [px, py] = P(player.x, player.z);
       c.save(); c.translate(px, py); c.rotate(-d.yaw); c.fillStyle = '#40ff90'; c.beginPath(); c.moveTo(0, -10); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill(); c.restore();

@@ -77,14 +77,26 @@ function makeSampler(seed, avoid) {
 }
 
 // Instanced helper: collect matrices, then make one InstancedMesh.
+// Solid scenery the player bumps into (filled while a world is built).
+let COLLIDE = null;
 function batch(geo, mat) {
   const list = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3();
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const box = new THREE.Box3();
   return {
     add(pos, scale, rx = 0, ry = 0, rz = 0) {
       e.set(rx, ry, rz); q.setFromEuler(e);
       s.set(...(Array.isArray(scale) ? scale : [scale, scale, scale]));
-      list.push(m.clone().compose(pos, q, s));
+      const mm = m.clone().compose(pos, q, s);
+      list.push(mm);
+      if (COLLIDE && !(mat.transparent && mat.opacity <= 0.5) && mat.blending !== THREE.AdditiveBlending) {
+        box.copy(bb).applyMatrix4(mm);
+        const r = Math.min(box.max.x - box.min.x, box.max.z - box.min.z) * 0.42;
+        // Only things big enough to walk into and that reach down to the floor.
+        if (r > 0.22 && box.max.y - box.min.y > 0.5) COLLIDE.push({ x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2, r: Math.min(r, 3), y0: box.min.y, y1: box.max.y });
+      }
     },
     mesh() {
       const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
@@ -305,10 +317,14 @@ export function buildWorldDecor(scene, i, { avoid = [], density = 1, seed = i } 
   g.name = `world-decor-${i}`;
   const animated = [];
   const S = makeSampler(1000 + seed * 77, avoid);
+  const colliders = [];
+  COLLIDE = colliders;
   (BUILDERS[i] || BUILDERS[0])(g, S, density * 1.8, animated); // the cave doubled in size
+  COLLIDE = null;
   scene.add(g);
   return {
     group: g,
+    colliders,
     update(t) { for (const a of animated) a(t); },
     dispose() {
       scene.remove(g);

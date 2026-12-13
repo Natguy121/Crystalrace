@@ -50,7 +50,9 @@ function atmosphere(rnd, count, kind, colA, colB, size) {
         else { a = pow(0.5 + 0.5 * sin(t * (1.5 + seed.z * 3.0) + s), 6.0); p.y += sin(t * 0.3 + s) * 0.3; }
         vC = mix(uA, uB, seed.w); vA = a;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = uSize * (0.5 + seed.z) * 300.0 / -mv.z;
+        float dz = max(0.1, -mv.z);
+        gl_PointSize = min(48.0, uSize * (0.5 + seed.z) * 300.0 / dz);
+        vA *= smoothstep(0.6, 2.0, dz); // fade out right in front of the eye
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: 'uniform sampler2D uMap; varying vec3 vC; varying float vA; void main(){ vec4 m = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(vC * m.a * vA, 1.0); }',
@@ -117,7 +119,8 @@ function addFalls(g, ticks, rnd, centre, n, colA, colB, opts = {}) {
 }
 
 // ------------------------------------------------------------ hero pieces
-function heroEmber(g, ticks, rnd, c, gy, A, B) {
+function heroEmber(g, ticks, rnd, c, gy, A, B, solid) {
+  solid(c.x, gy, c.z, 4.6, 3.4);
   // A volcano vent: a molten pool, a rock cone and a towering column of fire.
   const cone = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 5.5, 3.2, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a1610, roughness: 0.9, emissive: A, emissiveIntensity: 0.25, side: THREE.DoubleSide }));
   cone.position.set(c.x, gy + 1.5, c.z); g.add(cone);
@@ -133,7 +136,7 @@ function heroEmber(g, ticks, rnd, c, gy, A, B) {
   ticks.push((t) => { for (const o of rocks) { const a = o.a + t * o.s; o.r.position.set(c.x + Math.cos(a) * o.rad, gy + o.y + Math.sin(t + o.a) * 0.5, c.z + Math.sin(a) * o.rad); o.r.rotation.set(t * 0.5, t * 0.3, 0); } });
 }
 
-function heroFrost(g, ticks, rnd, c, gy, A, B) {
+function heroFrost(g, ticks, rnd, c, gy, A, B, solid) {
   // Aurora curtains under the ceiling and a giant ice crystal on a frozen pond.
   const top = traceRay(V(c.x, gy + 1, c.z), UP, 30);
   const h = top > 0 ? top : 12;
@@ -156,7 +159,8 @@ function heroFrost(g, ticks, rnd, c, gy, A, B) {
   ticks.push((t) => { big.rotation.y = t * 0.25; big.position.y = gy + 5.5 + Math.sin(t * 0.8) * 0.4; });
 }
 
-function heroVerdant(g, ticks, rnd, c, gy, A, B) {
+function heroVerdant(g, ticks, rnd, c, gy, A, B, solid) {
+  solid(c.x, gy, c.z, 1.5, 11);
   // The World Tree: a twisting trunk with glowing branches and fruit.
   const bark = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.85 });
   const trunkPts = []; for (let i = 0; i <= 8; i++) trunkPts.push(V(c.x + Math.sin(i * 0.8) * 0.8, gy + i * 1.3, c.z + Math.cos(i * 0.6) * 0.6));
@@ -183,7 +187,7 @@ function heroVerdant(g, ticks, rnd, c, gy, A, B) {
   }
 }
 
-function heroVoid(g, ticks, rnd, c, gy, A, B) {
+function heroVoid(g, ticks, rnd, c, gy, A, B, solid) {
   // A swirling portal stood on end, rings of floating islands and arcing lightning.
   const portal = new THREE.Mesh(new THREE.CircleGeometry(4.5, 64), new THREE.ShaderMaterial({
     uniforms: { uT: { value: 0 }, uA: { value: A }, uB: { value: B } },
@@ -216,7 +220,8 @@ function heroVoid(g, ticks, rnd, c, gy, A, B) {
   });
 }
 
-function heroAbyss(g, ticks, rnd, c, gy, A, B) {
+function heroAbyss(g, ticks, rnd, c, gy, A, B, solid) {
+  solid(c.x, gy, c.z, 4.2, 2);
   // A giant open geode, and glowing jellyfish drifting through the air.
   const shell = new THREE.Mesh(new THREE.SphereGeometry(4, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0x3a3440, roughness: 0.95, side: THREE.DoubleSide, flatShading: true }));
   shell.rotation.x = Math.PI; shell.position.set(c.x, gy + 0.6, c.z); g.add(shell);
@@ -236,7 +241,7 @@ function heroAbyss(g, ticks, rnd, c, gy, A, B) {
   ticks.push((t) => { for (const o of jellies) { const a = o.a + t * o.s; const pulse = Math.sin(t * 2 + o.ph); o.j.position.set(c.x + Math.cos(a) * o.r, gy + o.y + Math.sin(t * 0.4 + o.ph) * 1.2, c.z + Math.sin(a) * o.r); o.j.scale.y = o.j.scale.x * (1 + pulse * 0.12); } l.intensity = 24 + Math.sin(t * 1.3) * 5; });
 }
 
-function heroSky(g, ticks, rnd, c, gy, A, B) {
+function heroSky(g, ticks, rnd, c, gy, A, B, solid) {
   // A floating golden temple ring over a sea of glowing cloud.
   const gold = new THREE.MeshStandardMaterial({ color: 0xffd27a, metalness: 1, roughness: 0.25, emissive: A, emissiveIntensity: 0.35 });
   const temple = new THREE.Group(); temple.position.set(c.x, gy + 4.5, c.z); g.add(temple);
@@ -283,6 +288,8 @@ export function buildSpectacle(scene, style, world, { seed = style, quality = 1 
   const g = new THREE.Group();
   g.name = 'spectacle';
   const ticks = [];
+  const colliders = [];
+  const solid = (x, y, z, r, h) => colliders.push({ x, z, r, y0: y - 0.2, y1: y + h });
   const rnd = seeded(5000 + seed * 131);
   const A = hex(world.lantern), B = hex(world.hemi);
   const fall = FALLS[style] || FALLS[0];
@@ -290,7 +297,7 @@ export function buildSpectacle(scene, style, world, { seed = style, quality = 1 
   const fa = hex(fall.a).lerp(A, seed > 5 ? 0.6 : 0), fb = hex(fall.b).lerp(B, seed > 5 ? 0.4 : 0);
 
   const gy = findFloor(GREAT.x, GREAT.z);
-  if (Number.isFinite(gy)) (HEROES[style] || HEROES[0])(g, ticks, rnd, V(GREAT.x, 0, GREAT.z), gy, A.clone(), B.clone());
+  if (Number.isFinite(gy)) (HEROES[style] || HEROES[0])(g, ticks, rnd, V(GREAT.x, 0, GREAT.z), gy, A.clone(), B.clone(), solid);
   addFalls(g, ticks, rnd, V(GREAT.x, 0, GREAT.z), 5, fa, fb, fall);
   addFalls(g, ticks, rnd, V(LAKE.x, 0, LAKE.z), 3, fa, fb, fall);
   addFalls(g, ticks, rnd, V(SPIRE.x, 0, SPIRE.z), 2, fa, fb, fall);
@@ -303,6 +310,7 @@ export function buildSpectacle(scene, style, world, { seed = style, quality = 1 
   scene.add(g);
   return {
     group: g,
+    colliders,
     update(t) { for (const f of ticks) f(t); },
     dispose() {
       scene.remove(g);

@@ -20,6 +20,7 @@ import { worldIndex, worldMult, worldOf, unlockedWorld } from './data/worlds.js'
 import { buildWorldDecor, applySurface } from './world/themes.js';
 import { buildSpectacle } from './world/spectacle.js';
 import { buildLandmarks, CHEST_REFILL_MS, RELIC_COUNT } from './world/landmarks.js';
+import { buildFeatures } from './world/features.js';
 import { BOUNDS, caveField as caveFieldAt, findFloor, LAKE, GREAT, SPIRE } from './world/cave.js';
 import { rooms } from './net/rooms.js';
 import { addGems, spendGems, gemsForTier, boostMult, relicMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
@@ -137,6 +138,8 @@ async function boot() {
     spectacle?.dispose();
     spectacle = buildSpectacle(scene, w.style ?? Math.min(i, 5), w, { seed: i, quality: q.particles });
     spectacle.group.visible = worldVisible;
+    player.colliderSets.set('world', worldDecor.colliders || []);
+    player.colliderSets.set('spectacle', spectacle.colliders || []);
     scene.fog.color.setHex(w.fog);
     scene.background.setHex(w.fog);
     worldFog = w.fogDensity;
@@ -181,10 +184,12 @@ async function boot() {
   overlay.environmentIntensity = 0.4;
 
   const player = new FPSController(camera);
+  player.colliderSets.set('landmarks', landmarks.colliders);
   player.colliders.push(...props.colliders, ...hub.colliders);
   player.place(SPAWN, 0);
   player.sensitivity = state.settings.sensitivity;
-  player.onStep = (pos, k) => audio.footstep(pos, k);
+  player.onStep = (pos, k) => { audio.footstep(pos, k); features?.step(pos); };
+  let features = null;
 
   const headlamp = new THREE.SpotLight(0xffe2b8, 18, 26, 0.62, 0.7, 1.6);
   headlamp.castShadow = false;
@@ -224,6 +229,13 @@ async function boot() {
   const dice = new DiceRoller(scene, sparks);
   const pet = new PetFollower(scene, smoke, sparks);
   if (state.pet) pet.set(state.pet, player.pos, player.yaw);
+  features = buildFeatures({
+    scene, camera, player, props, landmarks, sparks, smoke, rockDebris, audio, ui, state, quality: q, crystals,
+    addCoins, addGems, markDirty, formatBig, chestCoins: () => chestCoins(),
+    worldStyle: () => worldOf(worldIndex(state)).style,
+  });
+  player.colliderSets.set('features', features.colliders);
+  player.platforms.push(...features.platforms);
 
   // Everything that belongs to the mine, so reveals can hide it.
   const fxObjects = new Set([sparks.points, smoke.points, feathers.points, dice.group]);
@@ -269,6 +281,7 @@ async function boot() {
   const mining = new Mining({
     camera, crystals, viewmodel, player, sparks, smoke, rockDebris, shardDebris, ui, scene,
     onShatter: (c, center) => findOre(center),
+    onSwing: (eye, dir) => features.swingHit(eye, dir),
   });
 
   // The race code downloads the first time you race.
@@ -295,7 +308,8 @@ async function boot() {
     ui.setPrompt(null);
     const pick = pickaxeById(state.pickaxe);
     const petData = state.pet ? petById(state.pet) : null;
-    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck') * relicMult();
+    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * features.luckMult(origin);
+    features.onFind();
     const outcome = forced || forcedNext || rollOutcome({ diceCount: pick.dice, power: pick.power, petMult });
     forcedNext = null;
     // Throw the dice onto the floor just ahead.
@@ -538,6 +552,7 @@ async function boot() {
     else if (code === 'KeyE' && !ui.isOpen) {
       const s = nearStation();
       if (s) openPanel(STATION_INFO[s].panel);
+      else if (features.interact()) { /* handled */ }
       else { const c = landmarks.nearChest(player.pos); if (c) openChest(c); }
     }
   });
@@ -690,7 +705,8 @@ async function boot() {
       stations: Object.entries(STATIONS).map(([k, st]) => ({ x: st.x, z: st.z, label: STATION_INFO[k]?.label || k })),
       chests: landmarks.chests.map((c) => ({ x: c.pos.x, z: c.pos.z, open: c.target > 0 })),
       relics: landmarks.relics.map((r) => ({ x: r.pos.x, z: r.pos.z, taken: r.taken })),
-      areas: [{ x: GREAT.x, z: GREAT.z, name: 'Great Cavern' }, { x: LAKE.x, z: LAKE.z, name: 'Crystal Lake' }, { x: SPIRE.x, z: SPIRE.z, name: 'Spire Hall' }, { x: 0, z: -3, name: 'Hub' }],
+      areas: [{ x: GREAT.x, z: GREAT.z, name: 'Great Cavern' }, { x: LAKE.x, z: LAKE.z, name: 'Crystal Lake' }, { x: SPIRE.x, z: SPIRE.z, name: 'Spire Hall' }, { x: 0, z: -3, name: 'Hub' }, ...features.areas],
+      marks: features.mapMarks(),
       relicCount: Object.keys(state.relics || {}).length,
     };
   };
@@ -768,7 +784,7 @@ async function boot() {
   let time = 0;
   const tmp = new THREE.Vector3();
   let fpsAcc = 0, fpsFrames = 0, slowSeconds = 0, warned = false;
-  window.__game = { rooms, account, scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, get race() { return race; }, pet, ui, state, findOre, bus, get mode() { return mode; } };
+  window.__game = { get features() { return features; }, mining, landmarks, rooms, account, scene, camera, player, renderer, crystals, post, viewmodel, reveal, dice, forge, get race() { return race; }, pet, ui, state, findOre, bus, get mode() { return mode; } };
 
   renderer.setAnimationLoop(() => {
     clock.update();
@@ -795,7 +811,7 @@ async function boot() {
       if (Math.abs(pitchReturn - player.pitch) < 0.01 || input.dx || input.dy) pitchReturn = null;
     }
     if (mode === 'play' || mode === 'roll' || mode === 'start') {
-      player.update(rawDt, state.settings.reduceFlashing);
+      if (!features.riding) player.update(rawDt, state.settings.reduceFlashing);
       player.applyToCamera();
     }
     camera.updateMatrixWorld();
@@ -806,8 +822,9 @@ async function boot() {
     // Interaction prompt.
     if (mode === 'play' && !ui.isOpen) {
       const s = nearStation();
-      const ch = s ? null : landmarks.nearChest(player.pos);
-      ui.setPrompt(s ? `<kbd>E</kbd> ${STATION_INFO[s].label}` : ch ? '<kbd>E</kbd> Open treasure chest' : null);
+      const fp = s ? null : features.prompt();
+      const ch = s || fp ? null : landmarks.nearChest(player.pos);
+      ui.setPrompt(s ? `<kbd>E</kbd> ${STATION_INFO[s].label}` : fp || (ch ? '<kbd>E</kbd> Open treasure chest' : null));
       const rel = landmarks.touchedRelic(player.pos);
       if (rel) collectRelic(rel);
     }
@@ -817,6 +834,7 @@ async function boot() {
     worldDecor?.update(time);
     spectacle?.update(time);
     landmarks.update(time, dt);
+    features.update(dt, time, { active: mode === 'play' && !ui.isOpen, post, hemi, hemiBase: 1.6 * lanternDim, scene });
     if (Math.floor(time / 10) !== lastChestSync) { lastChestSync = Math.floor(time / 10); landmarks.sync(state); }
     if (hub.anchors.questBang && Math.floor(time) !== lastBangCheck) { lastBangCheck = Math.floor(time); hub.anchors.questBang.visible = questsReady() > 0; }
     if (rooms.room) {
