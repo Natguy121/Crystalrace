@@ -39,6 +39,7 @@ function freshState() {
     quests: null,
     chests: {}, // chest index -> time opened
     relics: {}, // relic index -> true
+    rebirths: 0,
     purgedNewOres: true,
     purged50: true,
     purgedGear: true,
@@ -91,7 +92,10 @@ export function startAutosave() {
   window.addEventListener('beforeunload', () => saveGame());
 }
 
+/** Rebirths multiply every coin you earn by ×5 each. */
+export const rebirthCoinMult = () => Math.pow(5, state.rebirths || 0);
 export function addCoins(n) {
+  if (n > 0) n *= rebirthCoinMult();
   state.coins += n;
   if (n > 0) state.lifetimeCoins += n;
   markDirty();

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { state, resetGame, markDirty, saveGame, addCoins, spendCoins } from '../core/save.js';
 import { account, authMessage } from '../net/account.js';
 import { rooms } from '../net/rooms.js';
-import { BOOSTS, buyBoost, boostMult, activeBoosts, quests, claimQuest, questsReady, questProgress, spendGems, relicMult } from '../game/economy.js';
+import { rebirthLuck, rebirthNeed, canRebirth, BOOSTS, buyBoost, boostMult, activeBoosts, quests, claimQuest, questsReady, questProgress, spendGems, relicMult } from '../game/economy.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld, WORLDS } from '../data/worlds.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
@@ -43,7 +43,7 @@ function countUp(el, target, dur = 1) {
   requestAnimationFrame(step);
 }
 
-export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state)) * boostMult('luck') * relicMult();
+export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * rebirthLuck();
 
 export class UI {
   constructor(root) {
@@ -62,6 +62,7 @@ export class UI {
           <div class="hud-row"><span>Pet</span><b id="h-pet"></b></div>
           <div class="hud-row"><span>World</span><b id="h-world"></b></div>
           <div class="hud-row"><span>Average luck</span><b id="h-luck"></b></div>
+          <div class="hud-row" id="h-rb-row" style="display:none"><span>Rebirths</span><b id="h-rb"></b></div>
           <div class="hud-row"><span>Best find</span><b id="h-best"></b></div>
         </div>
       </div>
@@ -110,6 +111,7 @@ export class UI {
     const w = worldOf(worldIndex(state));
     this.$('h-world').textContent = `${w.number} · ${w.name} ${formatMult(w.mult)}`;
     this.$('h-luck').textContent = formatMult(avgLuck(pick.dice, pick.power, pet ? pet.luck : 1));
+    const rb = state.rebirths || 0; this.$('h-rb-row').style.display = rb ? '' : 'none'; this.$('h-rb').textContent = `♻️ ${rb} (luck ×${formatBig(rebirthLuck())})`;
     if (state.bestFind) {
       const o = oreById(state.bestFind.oreId);
       const t = tierOf(o.tier);
@@ -267,6 +269,7 @@ export class UI {
       quests: () => this.renderQuests(),
       worlds: () => this.renderWorlds(),
       map: () => this.renderMap(),
+      rebirth: () => this.renderRebirth(),
       rooms: () => this.renderRooms(),
       settings: () => this.renderSettings(),
       dev: () => this.renderDev(),
@@ -365,6 +368,26 @@ export class UI {
       c.save(); c.translate(px, py); c.rotate(-d.yaw); c.fillStyle = '#40ff90'; c.beginPath(); c.moveTo(0, -10); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill(); c.restore();
     };
     draw();
+  }
+
+  renderRebirth() {
+    const n = state.rebirths || 0, need = rebirthNeed(), ok = canRebirth();
+    this.body.innerHTML = `<div style="text-align:center">
+      <div style="font-size:54px">♻️</div>
+      <h3 style="margin:4px 0">Rebirth ${n + 1}</h3>
+      <p style="color:var(--muted);margin:0 0 12px">You have rebirthed <b>${n}</b> time${n === 1 ? '' : 's'}. Right now: luck <b>×${formatBig(rebirthLuck())}</b>, coins <b>×${formatBig(Math.pow(5, n))}</b>.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;margin-bottom:12px">
+        <div class="card" style="padding:10px"><b style="color:#7dffa8">You get, forever</b><br>🍀 Luck <b>×${formatBig(rebirthLuck() * 10)}</b> (×10 more)<br>🪙 Coins <b>×${formatBig(Math.pow(5, n + 1))}</b> (×5 more)<br>💎 <b>+${500 * (n + 1)}</b> gems now</div>
+        <div class="card" style="padding:10px"><b style="color:#ff8a8a">You lose</b><br>Your coins<br>Your pickaxes (back to Rusty)<br>Unsold ores in your bag<br><small style="color:var(--muted)">Pets, gems, relics, the Collection Book and races are kept.</small></div>
+      </div>
+      <p>Needs the <b>${esc(need.name)}</b> pickaxe (or better).</p>
+      <button class="btn" id="do-rebirth" ${ok ? '' : 'disabled'} style="font-size:18px;padding:12px 28px">${ok ? '♻️ REBIRTH!' : '🔒 Not yet'}</button>
+    </div>`;
+    this.body.querySelector('#do-rebirth')?.addEventListener('click', (e) => {
+      if (!ok) return;
+      if (e.currentTarget.dataset.sure !== '1') { e.currentTarget.dataset.sure = '1'; e.currentTarget.textContent = 'Click again to confirm'; return; }
+      bus.emit('rebirth');
+    });
   }
 
   renderWorlds() {
@@ -743,6 +766,7 @@ export class UI {
         <button class="btn-ghost" id="open-rooms">🌐 Servers</button>
         <button class="btn-ghost" id="open-worlds">🌍 Worlds</button>
         <button class="btn-ghost" id="open-map">🗺️ Map</button>
+        <button class="btn-ghost" id="open-rebirth">♻️ Rebirth</button>
         <button class="btn-ghost" id="open-lb">🏆 Leaderboard</button>
         <button class="btn" id="resume">Resume</button>
       </div>
@@ -754,6 +778,7 @@ export class UI {
     b.querySelector('#open-gems')?.addEventListener('click', () => this.openPanel('gemshop', { title: 'Gem Shop' }));
     b.querySelector('#open-rooms')?.addEventListener('click', () => this.openPanel('rooms', { title: 'Servers' }));
     b.querySelector('#open-worlds')?.addEventListener('click', () => this.openPanel('worlds', { title: 'Worlds' }));
+    b.querySelector('#open-rebirth')?.addEventListener('click', () => this.openPanel('rebirth', { title: 'Rebirth' }));
     b.querySelector('#open-map')?.addEventListener('click', () => this.openPanel('map', { title: 'Map' }));
     b.querySelector('#open-lb')?.addEventListener('click', () => this.openPanel('leaderboard', { title: 'Leaderboard' }));
     if (!this.acctHook) this.acctHook = bus.on('account', () => { const a = this.panel && this.body.querySelector('#acct-set'); if (a) this.renderAccount(a); });

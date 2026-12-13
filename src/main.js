@@ -24,7 +24,7 @@ import { buildFeatures } from './world/features.js';
 import { buildSignature } from './world/signature.js';
 import { BOUNDS, caveField as caveFieldAt, findFloor, LAKE, GREAT, SPIRE } from './world/cave.js';
 import { rooms } from './net/rooms.js';
-import { addGems, spendGems, gemsForTier, boostMult, relicMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
+import { rebirthLuck, doRebirth, addGems, spendGems, gemsForTier, boostMult, relicMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
 import { TRAITS, NO_TRAIT, rollTrait } from './data/traits.js';
 import { Avatars } from './world/avatars.js';
 import { QUALITY } from './gfx/quality.js';
@@ -61,7 +61,7 @@ const STATION_INFO = {
   gamble: { panel: 'gamble', title: 'Gamble Machine', label: 'Gamble Machine' },
   gate: { panel: 'race', title: 'Race Track', label: 'Race Track' },
 };
-const PANEL_TITLES = { map: 'Map', inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gemshop: 'Gem Shop', quests: 'Daily Quests', gamble: 'Gamble Machine', rooms: 'Servers', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
+const PANEL_TITLES = { rebirth: 'Rebirth', map: 'Map', inventory: 'Inventory', book: 'Collection Book', pickaxes: 'Pickaxe Forge', pets: 'Pet Shop', race: 'Race Track', gemshop: 'Gem Shop', quests: 'Daily Quests', gamble: 'Gamble Machine', rooms: 'Servers', worlds: 'Worlds', leaderboard: 'Leaderboard', settings: 'Menu', dev: 'Developer tools', results: 'Race results' };
 
 async function boot() {
   const hadSave = loadGame();
@@ -318,7 +318,7 @@ async function boot() {
     ui.setPrompt(null);
     const pick = pickaxeById(state.pickaxe);
     const petData = state.pet ? petById(state.pet) : null;
-    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * features.luckMult(origin);
+    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * rebirthLuck() * features.luckMult(origin);
     features.onFind();
     const outcome = forced || forcedNext || rollOutcome({ diceCount: pick.dice, power: pick.power, petMult });
     forcedNext = null;
@@ -497,6 +497,19 @@ async function boot() {
   bus.on('dev:coins', (v) => { addCoins(v); ui.toast(`+${formatBig(v)} coins`); });
   bus.on('dev:gems', (v) => { addGems(v); ui.toast(`+${v} 💎`); });
   setQuestFormatter(formatBig);
+  bus.on('rebirth', () => {
+    if (!doRebirth()) { audio.ui('deny'); return; }
+    ui.closePanel();
+    viewmodel.setPickaxe('rusty', { transmission: q.transmission });
+    unlockedNow = 0;
+    applyWorld(false);
+    markDirty(); saveGame(true);
+    audio.choir(60, 4, 0.3); audio.shockwave(); audio.sparkle(30, 0.4);
+    player.addShake(1);
+    sparks.burst(camera.position.clone().add(new THREE.Vector3(0, 0, -3).applyQuaternion(camera.quaternion)), 400, { speed: 8, size: 0.09, life: 2, drag: 1.2, color: () => [3, 1.2 + Math.random() * 2, 3] });
+    ui.toast(`♻️ <b>REBIRTH ${state.rebirths}!</b> Luck is now ×${formatBig(rebirthLuck())} and coins ×${formatBig(Math.pow(5, state.rebirths))} forever. +${500 * state.rebirths} 💎`);
+    ui.updateHUD?.();
+  });
   bus.on('quest:done', (it) => { audio.chime(10, 0.3); ui.toast(`✅ Quest done: <b>${it.text}</b>. Claim it at the Quest Board!`); });
   bus.on('dev:unlock', () => { setTimeout(() => { applyWorld(true); ui.updateHUD(); }, 0);
     state.ownedPickaxes = PICKAXES.map((p) => p.id);
@@ -559,6 +572,7 @@ async function boot() {
     else if (code === 'KeyR') toggle('rooms');
     else if ((code === 'KeyT' || code === 'Enter') && rooms.room && !ui.isOpen) { input.unlock?.(); ui.focusChat(); }
     else if (code === 'KeyM') toggle('map');
+    else if (code === 'KeyU') toggle('rebirth');
     else if (code === 'KeyE' && !ui.isOpen) {
       const s = nearStation();
       if (s) openPanel(STATION_INFO[s].panel);

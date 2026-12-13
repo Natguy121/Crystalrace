@@ -24,6 +24,24 @@ export function gemsForTier(i) {
 }
 
 /** Each relic found in the cave adds +10% luck for good. */
+/** Rebirths: luck ×10 each, coins ×5 each (see addCoins), forever. */
+export const rebirthLuck = () => Math.pow(10, state.rebirths || 0);
+export const rebirthNeed = () => PICKAXES[Math.min(PICKAXES.length - 1, 8 + 3 * (state.rebirths || 0))];
+export function canRebirth() {
+  const need = rebirthNeed();
+  return state.ownedPickaxes.some((id) => { const p = PICKAXES.find((x) => x.id === id); return p && p.index >= need.index; });
+}
+export function doRebirth() {
+  if (!canRebirth()) return false;
+  state.rebirths = (state.rebirths || 0) + 1;
+  state.coins = 0;
+  state.ownedPickaxes = ['rusty'];
+  state.pickaxe = 'rusty';
+  state.inventory = {};
+  state.world = null;
+  state.gems = (state.gems || 0) + 500 * state.rebirths;
+  return true;
+}
 export const relicMult = () => 1 + 0.1 * Object.keys(state.relics || {}).length;
 
 // ---------------------------------------------------------------- boosts
