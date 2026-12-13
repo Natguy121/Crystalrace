@@ -26,7 +26,7 @@ export function applySurface(rockMat, i, override = null) {
 }
 
 // ------------------------------------------------------------ sampling
-function makeSampler(seed, avoid) {
+export function makeSampler(seed, avoid) {
   const rnd = seeded(seed);
   const [x0, , z0] = BOUNDS.min, [x1, , z1] = BOUNDS.max;
   const tmpDir = new THREE.Vector3();

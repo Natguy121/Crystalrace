@@ -21,6 +21,7 @@ import { buildWorldDecor, applySurface } from './world/themes.js';
 import { buildSpectacle } from './world/spectacle.js';
 import { buildLandmarks, CHEST_REFILL_MS, RELIC_COUNT } from './world/landmarks.js';
 import { buildFeatures } from './world/features.js';
+import { buildSignature } from './world/signature.js';
 import { BOUNDS, caveField as caveFieldAt, findFloor, LAKE, GREAT, SPIRE } from './world/cave.js';
 import { rooms } from './net/rooms.js';
 import { addGems, spendGems, gemsForTier, boostMult, relicMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
@@ -109,6 +110,7 @@ async function boot() {
   let worldNow = -1;
   let worldDecor = null;
   let spectacle = null;
+  let signature = null;
   let lastChestSync = -1;
   let lastBangCheck = -1;
   let worldVisible = true;
@@ -138,6 +140,12 @@ async function boot() {
     spectacle?.dispose();
     spectacle = buildSpectacle(scene, w.style ?? Math.min(i, 5), w, { seed: i, quality: q.particles });
     spectacle.group.visible = worldVisible;
+    signature?.dispose();
+    post.u.uWarp.value = 0;
+    signature = buildSignature(scene, w, { seed: i, player, camera, density: q.particles >= 0.7 ? 1 : 0.6, avoid: Object.values(STATIONS).map((st) => ({ x: st.x, z: st.z, r: 5 })).concat([{ x: 0, z: -3, r: 4 }]) });
+    signature.group.visible = worldVisible;
+    player.colliderSets.set('signature', signature.colliders);
+    features?.setWorld(w);
     player.colliderSets.set('world', worldDecor.colliders || []);
     player.colliderSets.set('spectacle', spectacle.colliders || []);
     scene.fog.color.setHex(w.fog);
@@ -235,6 +243,7 @@ async function boot() {
     worldStyle: () => worldOf(worldIndex(state)).style,
   });
   player.colliderSets.set('features', features.colliders);
+  features.setWorld(worldOf(worldIndex(state)));
   player.platforms.push(...features.platforms);
 
   // Everything that belongs to the mine, so reveals can hide it.
@@ -245,6 +254,7 @@ async function boot() {
     for (const o of worldObjects) o.visible = v;
     if (worldDecor) worldDecor.group.visible = v;
     if (spectacle) spectacle.group.visible = v;
+    if (signature) signature.group.visible = v;
 
     crystals.crystals.forEach((c) => { c.group.visible = v; });
     dust.points.visible = v;
@@ -833,6 +843,7 @@ async function boot() {
     for (const l of props.lanterns) l.update(time);
     worldDecor?.update(time);
     spectacle?.update(time);
+    signature?.update(time, dt, { active: mode === 'play' && !ui.isOpen, post, audio });
     landmarks.update(time, dt);
     features.update(dt, time, { active: mode === 'play' && !ui.isOpen, post, hemi, hemiBase: 1.6 * lanternDim, scene });
     if (Math.floor(time / 10) !== lastChestSync) { lastChestSync = Math.floor(time / 10); landmarks.sync(state); }

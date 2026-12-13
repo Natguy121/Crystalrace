@@ -90,14 +90,14 @@ export function buildFeatures(ctx) {
   // ------------------------------------------------------------ 7. the Sky Rift
   const riftFloor = ground(RIFT.x, RIFT.z);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 16), new THREE.ShaderMaterial({
-    uniforms: { uDay: { value: 1 }, uT: { value: 0 } },
+    uniforms: { uDay: { value: 1 }, uT: { value: 0 }, uTop: { value: new THREE.Color(0.18, 0.42, 0.95) }, uHor: { value: new THREE.Color(0.75, 0.85, 1.0) }, uNight: { value: new THREE.Color(0.05, 0.04, 0.14) } },
     vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: `uniform float uDay, uT; varying vec3 vD;
+    fragmentShader: `uniform float uDay, uT; uniform vec3 uTop, uHor, uNight; varying vec3 vD;
       float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164)))*43758.5453); }
       void main(){
         float y = max(vD.y, 0.0);
-        vec3 day = mix(vec3(0.75,0.85,1.0), vec3(0.18,0.42,0.95), pow(y, 0.6));
-        vec3 night = mix(vec3(0.05,0.04,0.14), vec3(0.0,0.0,0.03), y);
+        vec3 day = mix(uHor, uTop, pow(y, 0.6));
+        vec3 night = mix(uNight, uNight * 0.15, y);
         vec3 col = mix(night, day, uDay);
         vec3 g = floor(vD * 220.0);
         float s = step(0.996, h(g)) * (0.6 + 0.4 * sin(uT * 2.0 + h(g + 1.0) * 40.0));
@@ -877,6 +877,14 @@ export function buildFeatures(ctx) {
       return m * depthMult(origin);
     },
     step,
+    /** Match the Sky Rift's sky to the world. */
+    setWorld(w) {
+      const u = sky.material.uniforms, hemi = new THREE.Color(w.hemi), lan = new THREE.Color(w.lantern), fog = new THREE.Color(w.fog);
+      if (w.index === 0) { u.uTop.value.setRGB(0.18, 0.42, 0.95); u.uHor.value.setRGB(0.75, 0.85, 1); u.uNight.value.setRGB(0.05, 0.04, 0.14); return; }
+      u.uTop.value.copy(hemi).multiplyScalar(0.55).lerp(lan, 0.25);
+      u.uHor.value.copy(hemi).lerp(new THREE.Color(1, 1, 1), 0.35);
+      u.uNight.value.copy(fog).multiplyScalar(1.5).lerp(lan, 0.06);
+    },
     /** Pickaxe swing that missed every crystal: walls and the golem. */
     swingHit(eye, dir) {
       const ray = new THREE.Raycaster(eye, dir, 0, 3.4);

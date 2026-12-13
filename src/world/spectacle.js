@@ -292,7 +292,7 @@ export function buildSpectacle(scene, style, world, { seed = style, quality = 1 
   const solid = (x, y, z, r, h) => colliders.push({ x, z, r, y0: y - 0.2, y1: y + h });
   const rnd = seeded(5000 + seed * 131);
   const A = hex(world.lantern), B = hex(world.hemi);
-  const fall = FALLS[style] || FALLS[0];
+  const fall = FALLS[world.fall ?? style] || FALLS[0];
   // Later worlds mix their own colour into the falls.
   const fa = hex(fall.a).lerp(A, seed > 5 ? 0.6 : 0), fb = hex(fall.b).lerp(B, seed > 5 ? 0.4 : 0);
 
@@ -303,7 +303,7 @@ export function buildSpectacle(scene, style, world, { seed = style, quality = 1 
   addFalls(g, ticks, rnd, V(SPIRE.x, 0, SPIRE.z), 2, fa, fb, fall);
   addFalls(g, ticks, rnd, V(0, 0, -3), 2, fa, fb, fall);
 
-  const air = AIR[style] || AIR[0];
+  const air = world.air !== undefined ? { kind: world.air, size: AIR[world.air].size } : AIR[style] || AIR[0];
   const atm = atmosphere(rnd, Math.round(2200 * quality), air.kind, A.clone().multiplyScalar(1.6), B.clone().multiplyScalar(1.4), air.size);
   g.add(atm.obj); ticks.push(atm.tick);
 
