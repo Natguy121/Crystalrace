@@ -239,6 +239,17 @@ const LOOKS = {
   227: ['crown', '#ff4cc8', '#ffb2b9', 'rockglow', 'core'],
   228: ['shards', '#ffee4c', '#d8ffb2', 'void', 'smoke'],
 };
+// Looks for the 200 ores past Beyond.
+{
+  const SH = ['brilliant', 'cluster', 'comet', 'crescent', 'crown', 'cube', 'eye', 'fractal', 'gem', 'heart', 'hourglass', 'knot', 'orb', 'pyramid', 'shards', 'spiky', 'star', 'tri'];
+  const MA = ['aurora', 'crystal', 'diamond', 'galaxy', 'glitch', 'glow', 'mirror', 'prism', 'shifting', 'void', 'lava', 'ghost'];
+  const EX = ['core', 'disk', 'flame', 'genesis', 'halo', 'jets', 'orbit', 'ring', 'runes', 'spikes', 'tail', 'wings', 'chains', 'eye'];
+  const hex = (h, l) => '#' + new THREE.Color().setHSL(h % 1, 1, l).getHexString();
+  for (let id = 229; id <= 428; id++) {
+    const r = id - 229, h = ((Math.floor(r / 4) * 0.137 + 0.05) + (r % 4) * 0.03) % 1;
+    LOOKS[id] = [SH[(r * 7) % SH.length], hex(h, 0.55), hex(h + 0.12, 0.75), MA[(r * 5 + 3) % MA.length], EX[(r * 3 + 1) % EX.length]];
+  }
+}
 
 const UP = new THREE.Vector3(0, 1, 0);
 

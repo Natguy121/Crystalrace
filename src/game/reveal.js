@@ -10,6 +10,8 @@ import { makeText3D } from '../gfx/text3d.js';
 import { softSprite, sparkleSprite, featherSprite, runeTexture, starfieldTexture, codeTexture, rockMaps } from '../gfx/textures.js';
 import { caveField, groundBelow } from '../world/cave.js';
 import { audio } from '../audio/audio.js';
+import { formatBig } from '../core/bignum.js';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const ease = {
@@ -133,6 +135,7 @@ export class RevealDirector {
     this.phase = 'play';
     this.skipped = false;
     this.cardShown = false;
+    this.noDOF = false;
     this.traitStarted = false;
     const tierIdx = TIER_INDEX[info.ore.tier];
     this.tierIdx = tierIdx;
@@ -377,7 +380,7 @@ export class RevealDirector {
     u.uFlash.value.set(this.flashCol.r, this.flashCol.g, this.flashCol.b, this.flashAmt);
     this.glitchAmt = Math.max(0, this.glitchAmt - dt * 1.5);
     u.uGlitch.value = this.glitchAmt;
-    ctx.post.setDOF(this.phase === 'out' ? 0 : 1, cam.position.distanceTo(this.model.group.position));
+    ctx.post.setDOF(this.phase === 'out' || this.noDOF ? 0 : 1, cam.position.distanceTo(this.model.group.position));
   }
 
   end() {
@@ -469,6 +472,7 @@ export class RevealDirector {
 
   // ------------------------------------------------------------ scripts
   script(i) {
+    if (this.tier.cataclysm !== undefined) return this.cataclysm(this.tier.cataclysm);
     const s = [this.common, this.uncommon, this.rare, this.epic, this.legendary, this.mythic, this.divine, this.secret, this.impossible, this.illuminati, this.celestial, this.cosmic, this.ancient, this.forbidden, this.realityBreaking, this.developer, this.unknown, this.transcendent, this.omniversal, this.eternal, this.infinite, this.primordial, this.abyssal, this.astral, this.chaotic, this.sovereign, this.paradox, this.singularity, this.absolute, this.astral, this.sovereign, this.absolute][i];
     return s.call(this);
   }
@@ -1763,5 +1767,147 @@ export class RevealDirector {
     this.climax(bang, 20, ['#ffffff', '#ff4df0', '#00e5ff', '#ffd84a']);
     this.during(bang, 20, (k, dt, t) => { this.fov += (this.ctx.settings().fov - this.fov) * Math.min(1, dt * 1.5); this.tierLight.color.setHSL((t * 0.25) % 1, 1, 0.6); this.tierLight.intensity = 12; g.scale.setScalar(this.oreScale * (1 + 0.05 * Math.sin(t * 4))); });
     return 20;
+  }
+
+  // Cataclysm (the 50 tiers past Beyond): something HUGE happened. Alarms
+  // blare, a warning fills the screen, reality cracks and shatters, and you
+  // fall into a cosmos in the tier's colours where whole planets are pierced
+  // by giant crystals and explode. The higher the tier, the more it piles on:
+  // galaxies collapsing, beams from every direction, a total blackout and a
+  // final heartbeat. Then the tier's name slams onto the screen.
+  cataclysm(r) {
+    const u = this.ctx.post.u;
+    const g = this.model.group;
+    const col = new THREE.Color(this.tier.color), acc = new THREE.Color(this.tier.accent);
+    const lv = (c, k = 3) => [c.r * k, c.g * k, c.b * k];
+    const glsl = (c) => `vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`;
+    const end = 24 + Math.min(10, Math.floor(r / 5));
+    this.noDOF = true;
+    // --- on-screen text
+    const slot = this.ctx.ui.$('fx-slot');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;z-index:30;text-align:center;font-family:Cinzel,serif;text-shadow:0 0 18px #000,0 0 40px currentColor';
+    slot.appendChild(box);
+    this.addCleanup(() => box.remove());
+    const say = (html, color, size, ms = 1600) => {
+      const el = document.createElement('div');
+      el.innerHTML = html;
+      el.style.cssText = `color:${color};font-size:${size}px;font-weight:900;letter-spacing:4px;opacity:0;transform:scale(2.2);transition:transform .35s cubic-bezier(.2,1.6,.4,1),opacity .25s;margin:6px 12px`;
+      box.appendChild(el);
+      requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'scale(1)'; });
+      if (ms) setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 400); }, ms);
+      return el;
+    };
+    // --- 1. ALERT
+    const fo = this.fakeout(1.4);
+    this.at(fo, () => { audio.setMusic('silent'); say('⚠ WARNING ⚠', '#ff3030', 64, 2600); });
+    this.at(fo + 0.9, () => say('SOMETHING HUGE IS HAPPENING', '#ffffff', 30, 2200));
+    for (let i = 0; i < 5; i++) this.at(fo + i * 0.6, () => { audio.tone(audio.out(null, 0.5, 0.2), { type: 'sawtooth', freq: 520, freqEnd: 1250, dur: 0.55, gain: 0.13 }); this.flash('#ff0000', 0.3); });
+    this.during(fo, fo + 3, (k, dt, t) => {
+      u.uTint.value.set(1.6, 0.35, 0.35, 0.5 * (0.5 + 0.5 * Math.sin(t * 10.5)));
+      u.uCrack.value = ease.in(k) * (this.reduce ? 0.5 : 1);
+      this.shakeAmt = Math.max(this.shakeAmt, 0.15 + k * 0.6);
+      if (Math.random() < 0.15) this.glitch(0.5);
+      this.camLook.copy(this.origin);
+    });
+    this.at(fo + 1.2, () => audio.rumble(3, 0.7));
+    // --- 2. reality shatters
+    const sh = fo + 3;
+    this.at(sh, () => { u.uTint.value.w = 0; audio.glassBreak(); audio.boom(1, 30); this.flash('#ffffff', 0.45); this.shake(1.2); for (let i = 0; i < 40; i++) this.ctx.debris.spawn(this.ctx.camera.position.clone().addScaledVector(this.fwd, 1.5).add(V((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 2)), V((Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6), { scale: 0.05 + Math.random() * 0.08, life: 3 }); });
+    const realm = this.realm(`
+      float a = atan(vD.z, vD.x), y = vD.y;
+      float neb = 0.5 + 0.5 * sin(a * 3.0 + y * 5.0 + uT * 0.15) * sin(a * 5.0 - y * 3.0 - uT * 0.1);
+      c = mix(vec3(0.0), ${glsl(col)} * 0.5, neb * neb) + ${glsl(acc)} * pow(neb, 6.0) * 0.4;
+      vec3 g = floor(vD * 240.0); c += vec3(step(0.995, h3(g))) * 1.4;
+      c *= (1.0 - uK);`);
+    this.during(sh, sh + 0.5, (k) => { u.uCrack.value = 1 - k; });
+    const s0 = this.enterRealm(sh, realm, 0.5);
+    this.at(s0, () => { audio.choir(48, 6, 0.22); audio.riser(5, 0.25, 80, 900); });
+    // --- 3. planets pierced by giant crystals, exploding
+    const planets = 1 + Math.min(4, Math.floor(r / 10));
+    const pStart = s0 + 0.4, pEach = 2.6;
+    for (let i = 0; i < planets; i++) {
+      const t0 = pStart + i * pEach * (planets > 2 ? 0.7 : 1);
+      const ang = (i - (planets - 1) / 2) * 0.55;
+      const C = this.P.clone().addScaledVector(this.fwd.clone().applyAxisAngle(V(0, 1, 0), ang), 16).add(V(0, 2 + (i % 2) * 2, 0));
+      const pc = new THREE.Color().setHSL((col.getHSL({}).h + i * 0.15) % 1, 0.6, 0.35);
+      const planet = this.add(new THREE.Mesh(new THREE.SphereGeometry(3, 40, 24), new THREE.MeshStandardMaterial({ color: pc, roughness: 0.8, emissive: pc.clone().multiplyScalar(0.25) })));
+      planet.position.copy(C); planet.scale.setScalar(0.001);
+      const atmo = this.add(new THREE.Mesh(new THREE.SphereGeometry(3.4, 32, 16), new THREE.MeshBasicMaterial({ color: col.clone().multiplyScalar(1.5), transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })));
+      atmo.position.copy(C); atmo.scale.setScalar(0.001);
+      const spike = this.add(new THREE.Mesh(new THREE.ConeGeometry(0.9, 9, 6), new THREE.MeshBasicMaterial({ color: acc.clone().multiplyScalar(2.5) })));
+      spike.position.copy(C); spike.scale.setScalar(0.001);
+      const pl = this.light(col, 0, 40, C);
+      this.during(t0, t0 + 0.8, (k) => { planet.scale.setScalar(Math.max(0.001, ease.back(k))); atmo.scale.setScalar(Math.max(0.001, ease.out(k))); });
+      this.during(t0, t0 + pEach * 1.5, (k, dt, t) => { planet.rotation.y = t * 0.3; });
+      this.at(t0 + 0.9, () => { audio.rumble(1.2, 0.6); });
+      this.during(t0 + 0.9, t0 + 1.7, (k) => { spike.scale.set(Math.max(0.001, k), Math.max(0.001, ease.out(k)), Math.max(0.001, k)); spike.position.copy(C).add(V(0, -1 + ease.out(k) * 4, 0)); pl.intensity = 30 * k; for (let n = 0; n < 4; n++) this.ctx.sparks.emit(C.x + (Math.random() - 0.5) * 6, C.y + (Math.random() - 0.5) * 6, C.z + (Math.random() - 0.5) * 6, 0, 0, 0, { size: 0.12, life: 0.6, color: lv(acc), attract: [C.x, C.y, C.z, 4] }); });
+      this.at(t0 + 1.7, () => {
+        planet.visible = atmo.visible = spike.visible = false; pl.intensity = 80;
+        audio.boom(1, 28); audio.shockwave(); this.flash(this.tier.accent, 0.4); this.shake(0.9);
+        this.burst(C, 500, { speed: 10, size: 0.16, life: 2.5, drag: 0.6, color: (n) => (n % 3 ? lv(col) : lv(acc)) });
+        this.ring({ pos: C, color: this.tier.color, to: 16, dur: 1.6, thickness: 0.03, axis: 'view' });
+        this.ring({ pos: C, color: this.tier.accent, to: 11, dur: 1.2, thickness: 0.05, axis: 'y' });
+      });
+      this.during(t0 + 1.7, t0 + 2.6, (k) => { pl.intensity = 80 * (1 - k); });
+    }
+    let t = pStart + (planets - 1) * pEach * (planets > 2 ? 0.7 : 1) + 2.4;
+    this.during(s0, t, (k, dt, tt) => {
+      this.camPos.copy(this.P).addScaledVector(this.fwd, -6 - k * 3).add(V(Math.sin(tt * 0.4) * 1.5, 1.5 + k * 1.5, 0));
+      this.camLook.copy(this.P).addScaledVector(this.fwd, 10).add(V(0, 3, 0));
+    });
+    // --- 4. galaxy collapse (tier 11+)
+    if (r >= 10) {
+      const t0 = t, D = 3;
+      this.at(t0, () => { audio.riser(D, 0.4, 60, 2500); say('THE GALAXY IS COLLAPSING', this.tier.accent, 28, 2400); });
+      this.during(t0, t0 + D, (k, dt, tt) => {
+        for (let n = 0; n < 14; n++) { const a = Math.random() * 6.28 + tt, rr = 3 + Math.random() * 10 * (1 - k * 0.6); this.ctx.sparks.emit(this.P.x + Math.cos(a) * rr, this.P.y + (Math.random() - 0.5) * 0.6, this.P.z + Math.sin(a) * rr, -Math.sin(a) * 6, 0, Math.cos(a) * 6, { size: 0.08, life: 1.4, color: n % 2 ? lv(col) : lv(acc), attract: [this.P.x, this.P.y, this.P.z, 3 + k * 12], drag: 0.4 }); }
+        this.camPos.copy(this.P).add(V(Math.cos(tt * 0.5) * 7, 6 - k * 3, Math.sin(tt * 0.5) * 7)); this.camLook.copy(this.P);
+        u.uWarp.value = 0.4 * k; this.shakeAmt = Math.max(this.shakeAmt, k * 0.5);
+      });
+      this.at(t0 + D, () => { u.uWarp.value = 0; });
+      t += D;
+    }
+    // --- 5. beams from every direction (tier 26+)
+    if (r >= 25) {
+      const t0 = t, n = 8 + Math.floor((r - 25) / 3);
+      this.at(t0, () => { audio.choir(55, 4, 0.3); say('THE UNIVERSE IS ANSWERING', '#ffffff', 28, 2200); });
+      for (let i = 0; i < n; i++) {
+        const dir = V(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize();
+        const beam = this.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.4, 40, 16, 1, true), beamMaterial(i % 2 ? this.tier.color : this.tier.accent, 0)));
+        beam.position.copy(this.P).addScaledVector(dir, 20);
+        beam.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
+        this.at(t0 + i * 0.15, () => audio.chime(i % 12, 0.15));
+        this.during(t0 + i * 0.15, t0 + 3, (k) => { beam.material.uniforms.uOpacity.value = Math.sin(Math.min(1, k * 2) * Math.PI / 2) * 0.9; });
+        this.during(t0 + 3, t0 + 3.4, (k) => { beam.material.uniforms.uOpacity.value = 0.9 * (1 - k); });
+      }
+      this.during(t0, t0 + 3, (k, dt, tt) => { this.camPos.copy(this.P).addScaledVector(this.fwd.clone().applyAxisAngle(V(0, 1, 0), k * 2), -5).add(V(0, 1, 0)); this.camLook.copy(this.P); });
+      t += 3;
+    }
+    // --- 6. blackout and heartbeat (tier 41+)
+    if (r >= 40) {
+      const t0 = t;
+      this.at(t0, () => { audio.heartbeat(3, 0.8); say(r === 49 ? 'THIS IS THE END' : 'EVERYTHING STOPS', '#ff2a2a', 34, 2200); });
+      this.during(t0, t0 + 0.4, (k) => { realm.material.uniforms.uK.value = k; });
+      this.during(t0, t0 + 2.4, () => { this.camPos.copy(this.P).addScaledVector(this.fwd, -3); this.camLook.copy(this.P); });
+      t += 2.4;
+    }
+    // --- 7. the birth of the ore
+    const bang = t + 0.3;
+    this.at(t, () => { audio.riser(0.4, 0.5, 300, 5000); });
+    this.at(bang, () => {
+      realm.material.uniforms.uK.value = 0; u.uWarp.value = 0;
+      this.fov = this.ctx.settings().fov + 35;
+      for (let i = 0; i < 8; i++) this.at(this.t + i * 0.08, () => this.ring({ color: i % 2 ? this.tier.accent : this.tier.color, to: 6 + i * 2, dur: 1.5, thickness: 0.04, axis: i % 2 ? 'view' : 'y' }));
+      this.burst(this.P, 700, { speed: 9, size: 0.12, life: 2.8, drag: 0.9, color: (n) => (n % 2 ? lv(col) : lv(acc)) });
+      audio.choir(60, 6, 0.3);
+      say(`${esc(this.tier.name).toUpperCase()}`, this.tier.color, 72, 0).style.textShadow = `0 0 30px ${this.tier.color},0 0 60px ${this.tier.accent},0 0 8px #000`;
+      setTimeout(() => say(`1 in ${formatBig(this.info.ore.rarity)}`, '#ffffff', 22, 0), 500);
+    });
+    this.climax(bang, end, [this.tier.color, this.tier.accent, '#ffffff', this.tier.color]);
+    this.at(end - 0.6, () => { box.style.transition = 'opacity .5s'; box.style.opacity = '0'; });
+    this.during(bang, end, (k, dt, tt) => { this.fov += (this.ctx.settings().fov - this.fov) * Math.min(1, dt * 1.5); this.tierLight.color.copy(col).lerp(acc, 0.5 + 0.5 * Math.sin(tt * 3)); this.tierLight.intensity = 14; g.scale.setScalar(this.oreScale * (1 + 0.06 * Math.sin(tt * 5))); });
+    this.tierGlow(fo, end, 14);
+    return end;
   }
 }

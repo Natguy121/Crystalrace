@@ -250,6 +250,24 @@ export const ORES = RAW.map(([id, name, tier, r, sell]) => ({
   sell: parseBig(sell),
 }));
 
+// 200 ores past The Beyond Gem, 4 per new tier. Each is ×1.6 rarer and ×1.45
+// more valuable than the one before.
+{
+  const NOUNS = ['Shard', 'Heart', 'Crown', 'Prism', 'Core', 'Tear', 'Star', 'Relic', 'Eye', 'Pearl', 'Opal', 'Diamond', 'Sigil', 'Flame', 'Bloom', 'Orb', 'Fang', 'Halo', 'Seed', 'Throne'];
+  const last = ORES[ORES.length - 1];
+  let rarity = last.rarity, sell = last.sell;
+  for (const t of TIERS.filter((x) => x.cataclysm !== undefined)) {
+    for (let k = 0; k < 4; k++) {
+      rarity *= 1.6; sell *= 1.45;
+      const id = t.from + k;
+      let n = 0, name;
+      do name = t.name === 'TRUE END' ? ['The True End', 'Final Breath', 'Last Creation', 'The Everything After'][k] : `${t.name} ${NOUNS[(t.cataclysm * 4 + k * 7 + n++) % NOUNS.length]}`;
+      while (ORES.some((o) => o.name === name));
+      ORES.push({ id, name, tier: t.name, rarity, sell });
+    }
+  }
+}
+
 export const oreById = (id) => ORES[id - 1];
 // Rolls check the rarest ore first, so keep a copy sorted by rarity.
 // Book order: by tier, then rarity. `bookNo` is the number shown in the book.

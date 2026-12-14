@@ -35,6 +35,22 @@ export const TIERS = [
   { name: 'Beyond', from: 209, to: 228, color: '#ffffff', accent: '#000000', seconds: 22, prismatic: true, shifting: true, fakeout: 'Common' },
 ];
 
+// 50 tiers past Beyond (each with 4 ores). They all use the Cataclysm reveal,
+// which grows bigger and wilder the higher the tier.
+export const CATACLYSM_FROM = TIERS.length;
+const NEW_TIERS = ['Ascended', 'Hyperion', 'Empyrean', 'Zenith', 'Apocalyptic', 'Genesis', 'Quantum', 'Nebular', 'Stellar', 'Supernova',
+  'Hypernova', 'Quasar', 'Pulsar', 'Event Horizon', 'Wormhole', 'Multiversal', 'Dimensional', 'Timeless', 'Deathless', 'Titanic',
+  'Colossal', 'Leviathan', 'Behemoth', 'Draconic', 'Seraphic', 'Archangel', 'Demonic', 'Hellforged', 'Heavenforged', 'Starforged',
+  'Godforged', 'Worldbreaker', 'Starbreaker', 'Galaxybreaker', 'Universebreaker', 'Omega', 'Alpha-Omega', 'Hyperdimensional', 'Transfinite', 'Uncountable',
+  'Unknowable', 'Unspeakable', 'Unthinkable', 'Limitless', 'Boundless', "Eternity's End", "Creator's", 'Godhood', 'Omnipotent', 'TRUE END'];
+const FAKES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Divine', 'Secret', 'Celestial', 'Cosmic'];
+const hsl = (h, s, l) => { const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h * 6) % 2) - 1)), m = l - c / 2; const [r, g, b] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h * 6) % 6]; return '#' + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join(''); };
+NEW_TIERS.forEach((name, r) => {
+  const from = 229 + r * 4;
+  const h = (r * 0.137 + 0.05) % 1;
+  TIERS.push({ name, from, to: from + 3, color: r === 49 ? '#ffffff' : hsl(h, 1, 0.55), accent: r === 49 ? '#ff2a2a' : hsl((h + 0.12) % 1, 1, 0.8), seconds: 24, cataclysm: r, prismatic: r % 5 === 4, shifting: r % 10 === 9, fakeout: FAKES[r % FAKES.length] });
+});
+
 export const TIER_INDEX = Object.fromEntries(TIERS.map((t, i) => [t.name, i]));
 export const tierOf = (name) => TIERS[TIER_INDEX[name]];
 export const tierIndexOfOre = (ore) => TIER_INDEX[ore.tier];
