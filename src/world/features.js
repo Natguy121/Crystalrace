@@ -452,7 +452,7 @@ export function buildFeatures(ctx) {
   };
 
   // ------------------------------------------------------------ 9. crystal golem
-  const golem = { g: new THREE.Group(), alive: false, hp: GOLEM_HP, slot: -1, pos: V(GREAT.x, 0, GREAT.z), heading: 0, stomp: 0, parts: [] };
+  const golem = { forceUntil: 0, g: new THREE.Group(), alive: false, hp: GOLEM_HP, slot: -1, pos: V(GREAT.x, 0, GREAT.z), heading: 0, stomp: 0, parts: [] };
   {
     const gm = makeCrystalMaterial({ color: '#57e0ff', color2: '#e8f8ff', glow: 1.0 });
     const rock = new THREE.MeshStandardMaterial({ color: 0x3c3a44, roughness: 0.8, flatShading: true });
@@ -490,8 +490,9 @@ export function buildFeatures(ctx) {
   const updateGolem = (t, dt) => {
     const now = Date.now();
     const slot = Math.floor(now / GOLEM_EVERY), into = now - slot * GOLEM_EVERY;
-    const due = into < GOLEM_STAY && !(state.golemBeat === slot);
-    if (due && !golem.alive && golem.slot !== slot) {
+    const forced = golem.forceUntil > now;
+    const due = forced || (into < GOLEM_STAY && !(state.golemBeat === slot));
+    if (due && !golem.alive && (golem.slot !== slot || forced)) {
       golem.alive = true; golem.slot = slot; golem.hp = GOLEM_HP;
       golem.pos.set(GREAT.x, 0, GREAT.z + 4); golem.pos.y = ground(golem.pos.x, golem.pos.z);
       golem.g.visible = true; drawBar();
@@ -529,7 +530,7 @@ export function buildFeatures(ctx) {
     player.addShake(0.12);
     if (golem.hp <= 0) {
       golem.alive = false; golem.g.visible = false; golemCol.r = 0;
-      state.golemBeat = golem.slot; save();
+      state.golemBeat = golem.slot; golem.forceUntil = 0; save();
       burstAt(golem.pos.clone().setY(golem.pos.y + 3), [0.6, 2.5, 3], 260);
       for (let i = 0; i < 30; i++) rockDebris.spawn(golem.pos.clone().add(V((Math.random() - 0.5) * 3, 1 + Math.random() * 4, (Math.random() - 0.5) * 3)), V((Math.random() - 0.5) * 8, 3 + Math.random() * 5, (Math.random() - 0.5) * 8), { scale: 0.1 + Math.random() * 0.2, life: 6 });
       audio.boom(1, 40); audio.choir(60, 3, 0.25);
@@ -735,7 +736,7 @@ export function buildFeatures(ctx) {
     p.m.position.set(pos.x + sx, pos.y + 0.03, pos.z + sz);
     p.m.rotation.y = player.yaw;
     p.m.visible = true; p.age = 0;
-    if (ctx.printColor) p.m.material.color.copy(ctx.printColor()).multiplyScalar(2);
+    if (ctx.printColor) p.m.material.color.copy(ctx.printColor());
   };
   animated.push((t, dt) => {
     for (const p of prints) {
@@ -872,7 +873,7 @@ export function buildFeatures(ctx) {
     root, colliders, platforms, clock, golem, pier, fishing, startWeather, weather,
     get riding() { return ride.active; },
     luckMult(origin) {
-      let m = clock.night ? 2 : 1;
+      let m = clock.night ? (ctx.nightLuck ? ctx.nightLuck() : 2) : 1;
       if (weather.kind) m *= WEATHER[weather.kind].luck;
       return m * depthMult(origin);
     },
@@ -948,6 +949,8 @@ export function buildFeatures(ctx) {
       return false;
     },
     /** Called after every crystal find. */
+    giveMap: (msg) => giveTreasureMap(msg),
+    summonGolem() { golem.forceUntil = Date.now() + GOLEM_STAY; golem.slot = -1; },
     onFind() { if (!state.treasure && Math.random() < 1 / 25) giveTreasureMap('📜 You found a <b>Treasure Map</b> inside the crystal!'); },
     mapMarks() {
       const m = [];

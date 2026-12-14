@@ -60,7 +60,7 @@ export class FPSController {
       const st = input.stick, stickLen = Math.hypot(st.x, st.y);
       if (stickLen > 0.15) { fwd = -st.y; side = st.x; }
       const sprint = input.down('ShiftLeft') || input.down('ShiftRight') || stickLen > 0.95;
-      const speed = (sprint ? 7.2 : 4.3) * (this.inWater ? 0.6 : 1);
+      const speed = (sprint ? 7.2 : 4.3) * (this.inWater ? 0.6 : 1) * (this.speedMult ? this.speedMult() : 1);
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       let wx = -sin * fwd + cos * side, wz = -cos * fwd - sin * side;
       const l = Math.hypot(wx, wz);

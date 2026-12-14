@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { state, resetGame, markDirty, saveGame, addCoins, spendCoins } from '../core/save.js';
 import { account, authMessage } from '../net/account.js';
 import { rooms } from '../net/rooms.js';
-import { rebirthLuck, rebirthNeed, canRebirth, BOOSTS, buyBoost, boostMult, activeBoosts, quests, claimQuest, questsReady, questProgress, spendGems, relicMult } from '../game/economy.js';
+import { UPGRADES, upgradeLevel, upgradeMult, upgradePrice, buyUpgrade, ITEMS, COSMETICS, buyCosmetic, rebirthLuck, rebirthNeed, canRebirth, BOOSTS, buyBoost, boostMult, activeBoosts, quests, claimQuest, questsReady, questProgress, spendGems, relicMult } from '../game/economy.js';
 import { worldIndex, worldMult, worldOf, unlockedWorld, WORLDS } from '../data/worlds.js';
 import { bus } from '../core/events.js';
 import { formatBig, formatMult, parseBig } from '../core/bignum.js';
@@ -43,7 +43,7 @@ function countUp(el, target, dur = 1) {
   requestAnimationFrame(step);
 }
 
-export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * rebirthLuck();
+export const avgLuck = (dice, power, pet) => Math.pow(3.5, dice) * power * pet * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * rebirthLuck() * upgradeMult('luck');
 
 export class UI {
   constructor(root) {
@@ -412,23 +412,34 @@ export class UI {
     }));
   }
 
-  renderGemShop() {
-    const b = this.body;
-    const gp = PETS.filter((p) => p.gems);
-    b.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span style="color:var(--muted)">Earn gems from Epic+ finds, races and daily quests.</span><b style="font-size:20px;color:#6fe8ff">💎 ${formatBig(state.gems || 0)}</b></div>
-      <h4 style="margin:6px 0">Boosts</h4>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px">${BOOSTS.map((x) => `<div class="item" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px">
-        <div style="font-size:26px">${x.icon}</div><b style="color:#fff">${esc(x.name)}</b><span style="color:var(--muted);font-size:12px">${esc(x.text)}</span>
-        <button class="btn" data-boost="${x.id}" ${(state.gems || 0) >= x.gems ? '' : 'disabled'} style="margin-top:4px">💎 ${x.gems}</button></div>`).join('')}</div>
-      <h4 style="margin:14px 0 6px">Gem pets</h4>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px">${gp.map((p) => { const own = state.ownedPets.includes(p.id); return `<div class="item" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px">
-        <b style="color:#fff">${esc(p.name)}</b><span style="color:var(--muted);font-size:12px">${formatMult(p.luck)} luck · ${p.speed} km/h · ${esc(p.abilityText)}</span>
-        ${own ? '<span style="color:#7fe08a">Owned</span>' : `<button class="btn" data-pet="${p.id}" ${(state.gems || 0) >= p.gems ? '' : 'disabled'}>💎 ${p.gems}</button>`}</div>`; }).join('')}</div>`;
+  renderGemShop(tab = this.gemTab || 'boosts') {
+    this.gemTab = tab;
+    const b = this.body, gems = state.gems || 0;
+    const card = (inner) => `<div class="item" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px">${inner}</div>`;
+    const buy = (attr, id, price, extra = '') => `<button class="btn" ${attr}="${id}" ${gems >= price ? '' : 'disabled'} style="margin-top:4px" ${extra}>💎 ${formatBig(price)}</button>`;
+    const TABS = [['boosts', '🧪 Potions'], ['upgrades', '⬆️ Upgrades'], ['items', '🎁 Items'], ['pets', '🐾 Pets'], ['style', '✨ Style']];
+    let body = '';
+    if (tab === 'boosts') body = BOOSTS.map((x) => card(`<div style="font-size:26px">${x.icon}</div><b style="color:#fff">${esc(x.name)}</b><span style="color:var(--muted);font-size:12px">${esc(x.text)}</span>${buy('data-boost', x.id, x.gems)}`)).join('');
+    else if (tab === 'upgrades') body = UPGRADES.map((u) => { const l = upgradeLevel(u.id), maxed = l >= u.max; return card(`<div style="font-size:26px">${u.icon}</div><b style="color:#fff">${esc(u.name)} <small style="color:#ffd76a">Lv ${l}/${u.max}</small></b><span style="color:var(--muted);font-size:12px">${esc(u.text(l))}</span><div class="progress" style="width:100%;margin:2px 0"><span style="width:${(l / u.max) * 100}%"></span></div>${maxed ? '<span style="color:#7fe08a">MAXED</span>' : buy('data-up', u.id, upgradePrice(u))}`); }).join('');
+    else if (tab === 'items') body = ITEMS.map((x) => card(`<div style="font-size:26px">${x.icon}</div><b style="color:#fff">${esc(x.name)}</b><span style="color:var(--muted);font-size:12px">${esc(x.text)}</span>${buy('data-item', x.id, x.gems)}`)).join('');
+    else if (tab === 'pets') body = PETS.filter((p) => p.gems).map((p) => { const own = state.ownedPets.includes(p.id); return card(`<b style="color:#fff">${esc(p.name)}</b><span style="color:var(--muted);font-size:12px">${formatMult(p.luck)} luck · ${p.speed} km/h · ${esc(p.abilityText)}</span>${own ? '<span style="color:#7fe08a">Owned</span>' : buy('data-pet', p.id, p.gems)}`); }).join('');
+    else body = COSMETICS.map((c) => { const own = (state.cosmetics || ['cyan']).includes(c.id), on = (state.footprint || 'cyan') === c.id; const col = c.color ? `rgb(${c.color.map((v) => Math.min(255, v * 100)).join(',')})` : 'linear-gradient(90deg,red,orange,yellow,lime,cyan,blue,violet)'; return card(`<div style="width:34px;height:34px;border-radius:50%;background:${col}"></div><b style="color:#fff">${esc(c.name)}</b>${on ? '<span style="color:#7fe08a">Wearing</span>' : own ? `<button class="btn-ghost" data-cos="${c.id}">Wear</button>` : buy('data-cos', c.id, c.gems)}`); }).join('');
+    b.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span style="color:var(--muted)">Earn gems from Epic+ finds, chests, races, quests and rebirths.</span><b style="font-size:20px;color:#6fe8ff">💎 ${formatBig(gems)}</b></div>
+      <div class="btn-row" style="justify-content:center;margin-bottom:10px;flex-wrap:wrap">${TABS.map(([k, l]) => `<button class="${k === tab ? 'btn' : 'btn-ghost'}" data-tab="${k}">${l}</button>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px">${body}</div>`;
+    const re = () => this.renderGemShop(tab);
+    b.querySelectorAll('[data-tab]').forEach((x) => x.addEventListener('click', () => { audio.ui('click'); this.renderGemShop(x.dataset.tab); }));
     b.querySelectorAll('[data-boost]').forEach((x) => x.addEventListener('click', () => {
       if (buyBoost(x.dataset.boost)) { audio.ui('buy'); const d = BOOSTS.find((y) => y.id === x.dataset.boost); this.toast(`${d.icon} <b>${d.name}</b> active!`); } else audio.ui('deny');
-      this.renderGemShop();
+      re();
     }));
-    b.querySelectorAll('[data-pet]').forEach((x) => x.addEventListener('click', () => { bus.emit('buy:pet', x.dataset.pet); this.renderGemShop(); }));
+    b.querySelectorAll('[data-up]').forEach((x) => x.addEventListener('click', () => {
+      if (buyUpgrade(x.dataset.up)) { audio.ui('buy'); const u = UPGRADES.find((y) => y.id === x.dataset.up); this.toast(`${u.icon} <b>${u.name}</b> is now level ${upgradeLevel(u.id)}!`); this.updateHUD(); } else audio.ui('deny');
+      re();
+    }));
+    b.querySelectorAll('[data-item]').forEach((x) => x.addEventListener('click', () => { bus.emit('gemshop:item', x.dataset.item); re(); }));
+    b.querySelectorAll('[data-cos]').forEach((x) => x.addEventListener('click', () => { if (buyCosmetic(x.dataset.cos)) audio.ui('buy'); else audio.ui('deny'); re(); }));
+    b.querySelectorAll('[data-pet]').forEach((x) => x.addEventListener('click', () => { bus.emit('buy:pet', x.dataset.pet); re(); }));
   }
 
   renderQuests() {

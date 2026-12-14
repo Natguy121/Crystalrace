@@ -24,7 +24,7 @@ import { buildFeatures } from './world/features.js';
 import { buildSignature } from './world/signature.js';
 import { BOUNDS, caveField as caveFieldAt, findFloor, LAKE, GREAT, SPIRE } from './world/cave.js';
 import { rooms } from './net/rooms.js';
-import { rebirthLuck, doRebirth, addGems, spendGems, gemsForTier, boostMult, relicMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
+import { upgradeMult, upgradeLevel, ITEMS, COSMETICS, BOOSTS as BOOST_LIST, rebirthLuck, doRebirth, addGems, spendGems, gemsForTier, boostMult, relicMult, questProgress, setQuestFormatter, questsReady } from './game/economy.js';
 import { TRAITS, NO_TRAIT, rollTrait } from './data/traits.js';
 import { Avatars } from './world/avatars.js';
 import { QUALITY } from './gfx/quality.js';
@@ -241,8 +241,37 @@ async function boot() {
     scene, camera, player, props, landmarks, sparks, smoke, rockDebris, audio, ui, state, quality: q, crystals,
     addCoins, addGems, markDirty, formatBig, chestCoins: () => chestCoins(),
     worldStyle: () => worldOf(worldIndex(state)).style,
+    nightLuck: () => 2 + upgradeLevel('night'),
+    printColor: () => { const c = COSMETICS.find((x) => x.id === (state.footprint || 'cyan')) || COSMETICS[0]; return c.color ? new THREE.Color(...c.color) : new THREE.Color().setHSL((performance.now() / 4000) % 1, 1, 0.5).multiplyScalar(2.5); },
   });
   player.colliderSets.set('features', features.colliders);
+  player.speedMult = () => upgradeMult('speed') * boostMult('speed');
+  const baseMax = crystals.max;
+  const syncCrystalMax = () => { crystals.max = baseMax + 4 * upgradeLevel('crystals'); };
+  syncCrystalMax();
+  bus.on('upgrades', syncCrystalMax);
+  bus.on('gemshop:item', (id) => {
+    const it = ITEMS.find((x) => x.id === id);
+    if (!it || !spendGems(it.gems)) { audio.ui('deny'); return; }
+    audio.ui('buy');
+    const coinsGift = (k, why) => { const c = chestCoins() * k; addCoins(c); audio.coins(10); ui.toast(`${why} <b class="gold">+${formatBig(c)}</b> coins`); };
+    if (id === 'coinbag') coinsGift(1.5, '💰 Coin Bag:');
+    else if (id === 'coinchest') coinsGift(9, '🪙 Coin Chest:');
+    else if (id === 'map') { if (!features.giveMap('📜 You bought a <b>Treasure Map</b>!')) { addGems(it.gems); ui.toast('You already have a treasure map: dig it up first! (gems refunded)'); } }
+    else if (id === 'bloom') { let n = 0; for (let i = 0; i < 60 && n < 15; i++) if (crystals.trySpawn(true)) n++; audio.sparkle(20, 0.3); ui.toast(`🌸 <b>${n} crystals</b> bloomed around the mine!`); }
+    else if (id === 'refill') { state.chests = {}; landmarks.sync(state); ui.toast('🗝️ Every treasure chest is full again!'); }
+    else if (id === 'golem') { features.summonGolem(); }
+    else if (id === 'rush') { features.startWeather(worldOf(worldIndex(state)).style === 1 ? 'lava' : 'rush'); }
+    else if (id === 'mystery') {
+      const r = Math.random();
+      if (r < 0.03) { addGems(1000); ui.toast('🎲 <b>JACKPOT!</b> +1000 💎'); audio.choir(60, 3, 0.3); }
+      else if (r < 0.25) { const g = 40 + Math.floor(Math.random() * 120); addGems(g); ui.toast(`🎲 Mystery Box: <b>+${g} 💎</b>`); }
+      else if (r < 0.5) { const b = BOOST_LIST.find((x) => x.id === 'luck10'); state.boosts = state.boosts || {}; state.boosts.luck = { mult: 10, until: Date.now() + 5 * 60000, icon: b.icon, name: b.name }; bus.emit('boosts'); ui.toast('🎲 Mystery Box: <b>×10 luck for 5 minutes!</b>'); }
+      else coinsGift(2 + Math.random() * 6, '🎲 Mystery Box:');
+    }
+    markDirty(); ui.updateHUD?.();
+    if (ui.panelName === 'gemshop') ui.refreshPanel?.();
+  });
   features.setWorld(worldOf(worldIndex(state)));
   player.platforms.push(...features.platforms);
 
@@ -318,7 +347,7 @@ async function boot() {
     ui.setPrompt(null);
     const pick = pickaxeById(state.pickaxe);
     const petData = state.pet ? petById(state.pet) : null;
-    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * rebirthLuck() * features.luckMult(origin);
+    const petMult = (petData ? petData.luck : 1) * worldMult(worldIndex(state)) * boostMult('luck') * relicMult() * rebirthLuck() * upgradeMult('luck') * features.luckMult(origin);
     features.onFind();
     const outcome = forced || forcedNext || rollOutcome({ diceCount: pick.dice, power: pick.power, petMult });
     forcedNext = null;
@@ -677,7 +706,7 @@ async function boot() {
     let best = 0;
     for (const id of state.ownedPickaxes) { const p = pickaxeById(id); if (p) best = Math.max(best, p.index); }
     const next = PICKAXES[Math.min(PICKAXES.length - 1, best + 1)];
-    return Math.max(2000, next.price * (0.03 + Math.random() * 0.05));
+    return Math.max(2000, next.price * (0.03 + Math.random() * 0.05)) * upgradeMult('chests');
   }
   function openChest(c) {
     state.chests = state.chests || {};

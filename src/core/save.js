@@ -95,7 +95,7 @@ export function startAutosave() {
 /** Rebirths multiply every coin you earn by ×5 each. */
 export const rebirthCoinMult = () => Math.pow(5, state.rebirths || 0);
 export function addCoins(n) {
-  if (n > 0) n *= rebirthCoinMult();
+  if (n > 0) n *= rebirthCoinMult() * (1 + 0.25 * ((state.upgrades || {}).coins || 0));
   state.coins += n;
   if (n > 0) state.lifetimeCoins += n;
   markDirty();
