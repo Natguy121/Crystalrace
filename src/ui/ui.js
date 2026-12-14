@@ -21,6 +21,7 @@ import { buildOreModel } from '../models/ores.js';
 import { buildPickaxe } from '../models/pickaxes.js';
 import { buildPet } from '../models/pets.js';
 import { simulateRolls } from '../game/drops.js';
+import { installApp, isInstalled } from './install.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -778,6 +779,7 @@ export class UI {
         <button class="btn-ghost" id="open-worlds">🌍 Worlds</button>
         <button class="btn-ghost" id="open-map">🗺️ Map</button>
         <button class="btn-ghost" id="open-rebirth">♻️ Rebirth</button>
+        <button class="btn-ghost" id="install-app">📲 Download</button>
         <button class="btn-ghost" id="open-lb">🏆 Leaderboard</button>
         <button class="btn" id="resume">Resume</button>
       </div>
@@ -789,6 +791,7 @@ export class UI {
     b.querySelector('#open-gems')?.addEventListener('click', () => this.openPanel('gemshop', { title: 'Gem Shop' }));
     b.querySelector('#open-rooms')?.addEventListener('click', () => this.openPanel('rooms', { title: 'Servers' }));
     b.querySelector('#open-worlds')?.addEventListener('click', () => this.openPanel('worlds', { title: 'Worlds' }));
+    b.querySelector('#install-app')?.addEventListener('click', async () => { const m = await installApp(); if (m) this.toast(m); });
     b.querySelector('#open-rebirth')?.addEventListener('click', () => this.openPanel('rebirth', { title: 'Rebirth' }));
     b.querySelector('#open-map')?.addEventListener('click', () => this.openPanel('map', { title: 'Map' }));
     b.querySelector('#open-lb')?.addEventListener('click', () => this.openPanel('leaderboard', { title: 'Leaderboard' }));
@@ -858,13 +861,14 @@ export class UI {
         <div><kbd>Hold LMB</kbd> <b>mine</b></div><div><kbd>E</kbd> <b>interact</b></div>
         <div><kbd>Space</kbd> <b>jump</b> · <kbd>Shift</kbd> <b>sprint</b></div><div><kbd>I</kbd> <b>inventory</b> · <kbd>B</kbd> <b>book</b></div>
       </div>
-      <div class="btn-row"><button class="btn" id="play">${firstTime ? 'Enter the mine' : 'Continue'}</button></div>
+      <div class="btn-row"><button class="btn" id="play">${firstTime ? 'Enter the mine' : 'Continue'}</button>${isInstalled() ? '' : '<button class="btn-ghost" id="install">📲 Download</button>'}</div>
       <div class="acct" id="acct"></div>
     </div></div>`);
     this.root.appendChild(el);
     const paint = () => { const a = el.querySelector('#acct'); if (a && !a.contains(document.activeElement)) this.renderAccount(a); };
     const off = bus.on('account', paint);
     el.querySelector('#play').addEventListener('click', () => { el.remove(); off(); onPlay(); });
+    el.querySelector('#install')?.addEventListener('click', async () => { const m = await installApp(); if (!m) return; let n = el.querySelector('#install-msg'); if (!n) { n = document.createElement('p'); n.id = 'install-msg'; n.style.cssText = 'margin:10px 0 0;color:#ffe2a0;font-size:14px'; el.querySelector('#install').parentElement.after(n); } n.innerHTML = m; });
     paint();
   }
 

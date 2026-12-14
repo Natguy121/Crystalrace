@@ -7,4 +7,5 @@ rmSync(new URL('assets/', root), { recursive: true, force: true });
 cpSync(new URL('assets/', dist), new URL('assets/', root), { recursive: true });
 cpSync(new URL('index.html', dist), new URL('index.html', root));
 writeFileSync(new URL('.nojekyll', root), '');
+for (const f of ['manifest.webmanifest', 'sw.js', 'icon-192.png', 'icon-512.png']) if (existsSync(new URL(f, dist))) cpSync(new URL(f, dist), new URL(f, root));
 console.log('Copied the build to index.html and assets/ for GitHub Pages.');
